@@ -1,0 +1,11 @@
+config BR2_PACKAGE_OPENSSL11_COMPAT
+	bool "openssl11-compat"
+	depends on BR2_PACKAGE_LIBOPENSSL
+	help
+	  libcrypto.so.1.1 / libssl.so.1.1 shims that let the closed
+	  ATEN PE4102 daemons (linked against EOL OpenSSL 1.1.1) run on
+	  the Buildroot OpenSSL 3.x libraries. No OpenSSL 1.1 code is
+	  shipped.
+
+comment "openssl11-compat needs libopenssl"
+	depends on !BR2_PACKAGE_LIBOPENSSL
