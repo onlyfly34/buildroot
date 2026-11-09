@@ -1,0 +1,58 @@
+# Files from the vendor rootfs NOT carried into the hybrid image (rsync --exclude-from,
+# anchored at the vendor root).  Everything else (closed ATEN daemons/libs/CGIs, init glue,
+# /etc data, /web) is carried unchanged.  Busybox applet links are excluded automatically.
+
+# uClibc-0.9.33.2 family -> Buildroot uClibc-ng (TIME64 off) + compat links
+/lib/ld-uClibc*
+/lib/libuClibc-*
+/lib/libc.so.0
+/lib/libcrypt*
+/lib/libdl*
+/lib/libm-0.9.33.2.so
+/lib/libm.so.0
+/lib/libnsl*
+/lib/libpthread-0.9.33.2.so
+/lib/libpthread.so.0
+/lib/librt*
+/lib/libutil*
+/lib/libgcc_s.so.1
+
+# rebuilt from source by Buildroot
+/bin/busybox
+/bin/openssl
+/bin/curl
+/bin/cgi-fcgi
+/bin/wpa_supplicant
+/bin/wpa_cli
+/sbin/lighttpd
+/lib/lighttpd
+/sbin/dnsmasq
+/sbin/fw_printenv
+/sbin/fw_setenv
+/sbin/xtables-multi
+/sbin/iptables*
+/sbin/ip6tables*
+# OpenSSL 1.1.1w (EOL) -> OpenSSL 3 via package/openssl11-compat shims
+/lib/libcrypto.so
+/lib/libcrypto.so.1.1
+/lib/libssl.so
+/lib/libssl.so.1.1
+/lib/libcurl.so*
+/lib/libxml2.so*
+/lib/libz.so*
+/lib/libpcre.so*
+/lib/libcjson.so
+/lib/libcjson.so.1
+/lib/libcjson.so.1.7.7
+/lib/libcjson_utils.so*
+/lib/libfcgi.so
+/lib/libfcgi.so.0
+/lib/libfcgi.so.0.0.0
+/lib/libfreeradius-client.so*
+
+# dead weight: no caller in the vendor image / already broken
+/bin/spidev_test
+/bin/iio_generic_buffer
+/lib/libfcgi++.so*
+# shared static RSA key, expired cert, no consumer
+/etc/CA

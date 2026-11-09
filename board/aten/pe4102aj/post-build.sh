@@ -1,0 +1,107 @@
+#!/bin/bash
+# PE4102AJ hybrid rootfs post-build.  Layers, bottom to top:
+#   1. Buildroot userland (from source: busybox, OpenSSL 3, lighttpd, dnsmasq, wpa_supplicant, ...)
+#   2. vendor overlay: closed ATEN daemons/libs/CGIs + init glue + web tree, extracted from the
+#      user-supplied official firmware (PE4102_VENDOR_FW), minus every open-source component
+#      Buildroot already provides
+#   3. compat links: uClibc 0.9.33 sonames, absolute paths the blobs hard-code
+#   4. CORS layer (board/pe4102aj/cors/apply-cors.sh) — always last
+# then the A7 gate: every NEEDED library and ELF interpreter in the image must resolve.
+set -euo pipefail
+TARGET=$1
+BOARD=$(cd "$(dirname "$0")" && pwd)
+VENDOR_FW=${PE4102_VENDOR_FW:-$HOME/pe4102/vendor-fw/PE4102G_1.0.069.bin}
+VWORK=${BUILD_DIR:-$TARGET/../build}/pe4102-vendor
+VROOT=$VWORK/rootfs
+
+log() { echo ">>> pe4102aj post-build: $*"; }
+
+# ---------------------------------------------------------------- 2. vendor overlay
+[ -f "$VENDOR_FW" ] || { echo "vendor firmware not found: $VENDOR_FW (set PE4102_VENDOR_FW)" >&2; exit 1; }
+stamp=$(sha256sum "$VENDOR_FW" | cut -c1-16)
+if [ ! -f "$VWORK/.stamp-$stamp" ]; then
+	log "extracting vendor rootfs from $(basename "$VENDOR_FW")"
+	rm -rf "$VWORK"; mkdir -p "$VWORK"
+	python3 "$BOARD/vendor/extract-vendor-rootfs.py" "$VENDOR_FW" "$VWORK/vendor.cramfs"
+	fsck.cramfs --extract="$VROOT" "$VWORK/vendor.cramfs" >/dev/null
+	touch "$VWORK/.stamp-$stamp"
+fi
+
+# Open-source parts of the vendor image that Buildroot rebuilds (or that are dead weight).
+EXCL=$VWORK/exclude.txt
+{
+	sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$BOARD/vendor/vendor-exclude.txt"
+	# every busybox applet link (busybox itself is rebuilt)
+	(cd "$VROOT" && find . -type l -lname '*busybox' | sed 's#^\./#/#')
+} > "$EXCL"
+
+# Buildroot skeleton/package files that conflict with the vendor init (vendor rcS owns boot).
+rm -rf "$TARGET"/etc/init.d/S[0-9]* "$TARGET"/etc/init.d/rcK "$TARGET"/etc/lighttpd \
+       "$TARGET"/var/www "$TARGET"/usr/share/udhcpc/default.script.d
+rm -f "$TARGET"/etc/{passwd,shadow,group,resolv.conf,inittab,fstab}
+
+log "applying vendor overlay ($(wc -l < "$EXCL") exclusions)"
+rsync -a --force --exclude-from="$EXCL" "$VROOT"/ "$TARGET"/
+
+# ---------------------------------------------------------------- 3. compat links
+cd "$TARGET"
+# uClibc-0.9.33.2 sonames -> uClibc-ng (one merged libc)
+ngc=; ngld=
+for f in lib/libuClibc-*.so; do [ -e "$f" ] && ngc=${f#lib/}; done
+for f in lib/ld-uClibc-*.so; do [ -e "$f" ] && ngld=${f#lib/}; done
+if [ -z "$ngc" ] || [ -z "$ngld" ]; then
+	echo "uClibc-ng libc not found in $TARGET/lib" >&2
+	exit 1
+fi
+ln -sf "$ngld" lib/ld-uClibc.so.0
+for l in c crypt dl m nsl pthread rt util; do
+	[ -e "lib/lib$l.so.0" ] && [ ! -L "lib/lib$l.so.0" ] && continue   # real file installed by uClibc-ng
+	ln -sf "$ngc" "lib/lib$l.so.0"
+done
+# unversioned / renamed sonames the blobs NEED
+[ -e usr/lib/libfcgi.so ] || ln -sf libfcgi.so.0 usr/lib/libfcgi.so
+if [ ! -e usr/lib/libxml2.so.2 ] && [ ! -e lib/libxml2.so.2 ]; then
+	# libxml2 >= 2.15 bumped the SONAME (.so.16); blobs + vendor snmpd NEED libxml2.so.2
+	for f in usr/lib/libxml2.so.[0-9]*; do
+		case ${f#usr/lib/libxml2.so.} in *[!0-9]*) continue ;; esac
+		ln -sf "${f#usr/lib/}" usr/lib/libxml2.so.2
+	done
+fi
+# absolute paths hard-coded by blobs / vendor scripts
+ln -sfn ../usr/lib/lighttpd lib/lighttpd          # init.d/httpd: lighttpd -m /lib/lighttpd
+ln -sf ../usr/sbin/lighttpd sbin/lighttpd          # init.d/httpd EXEC=/sbin/lighttpd
+ln -sf ../usr/sbin/dnsmasq sbin/dnsmasq            # dnsmasq_helper: /sbin/dnsmasq -u root -C %s
+ln -sf ../usr/bin/openssl bin/openssl
+ln -sf ../usr/bin/curl bin/curl                    # maintenance transfers (no wget/tftp on device)
+ln -sf ../usr/sbin/wpa_supplicant bin/wpa_supplicant
+ln -sf ../usr/sbin/wpa_cli bin/wpa_cli
+ln -sf ../usr/sbin/fw_printenv sbin/fw_printenv
+ln -sf fw_printenv sbin/fw_setenv
+for t in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do
+	[ -e "usr/sbin/$t" ] && ln -sf "../usr/sbin/$t" "sbin/$t"
+done
+# iptables 1.8 takes /run/xtables.lock; vendor has no /run tmpfs (cramfs is read-only)
+rm -rf run; ln -sfn var/run run
+
+# ---------------------------------------------------------------- mountpoints (empty dirs)
+mkdir -p dev proc sys tmp var factory lib/modules account.def \
+         nv/config nv/config2 nv/data nv/data2 nv/event nv/event2
+
+# ---------------------------------------------------------------- 4. CORS layer (last)
+sh "$BOARD/cors/apply-cors.sh" "$TARGET"
+
+# ---------------------------------------------------------------- A7 gate: NEEDED closure
+log "A7: checking NEEDED/interpreter closure"
+READELF=${TARGET_CROSS:-arm-buildroot-linux-uclibcgnueabi-}readelf
+command -v "$READELF" >/dev/null || READELF=readelf
+missing=0
+while IFS= read -r -d '' f; do
+	head -c4 "$f" 2>/dev/null | grep -q 'ELF' || continue
+	interp=$("$READELF" -lW "$f" 2>/dev/null | sed -n 's/.*Requesting program interpreter: \(.*\)]/\1/p')
+	if [ -n "$interp" ] && [ ! -e "$TARGET$interp" ]; then echo "  MISSING interp $interp <- ${f#"$TARGET"}"; missing=1; fi
+	for n in $("$READELF" -dW "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+		[ -e "lib/$n" ] || [ -e "usr/lib/$n" ] || { echo "  MISSING $n <- ${f#"$TARGET"}"; missing=1; }
+	done
+done < <(find . -type f -print0)
+[ $missing -eq 0 ] || { echo "A7 FAIL: unresolved libraries (see above)" >&2; exit 1; }
+log "A7 PASS"
