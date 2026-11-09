@@ -88,6 +88,15 @@ done
 # iptables 1.8 takes /run/xtables.lock; vendor has no /run tmpfs (cramfs is read-only)
 rm -rf run; ln -sfn var/run run
 
+# ---------------------------------------------------------------- vendor rcS hardening
+# POSIX shm/semaphores (ConfigCache shm_open, sem_open in ~35 blobs) live in /dev/shm.  The
+# vendor rcS only mkdir's it and relies on /dev being a writable devtmpfs; mount a tmpfs so
+# it also works when devtmpfs is not auto-mounted (seen on HIL: shm_open ENOENT).
+if ! grep -q 'tmpfs /dev/shm' etc/init.d/rcS; then
+	sed -i 's#^mount -t devpts devpts /dev/pts$#&\ngrep -q " /dev/shm " /proc/mounts || mount -t tmpfs -o mode=1777 tmpfs /dev/shm#' etc/init.d/rcS
+	grep -q 'tmpfs /dev/shm' etc/init.d/rcS || { echo "rcS: devpts anchor not found" >&2; exit 1; }
+fi
+
 # ---------------------------------------------------------------- size: drop what nothing uses
 # lighttpd 1.4.82 builds mod_fastcgi/rewrite/redirect/setenv/access in; the vendor conf only
 # loads mod_cgi + mod_openssl as plugins, and h2proto auto-loads mod_h2.
