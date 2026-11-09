@@ -1,0 +1,256 @@
+From: Sky Huang <onlyfly34@gmail.com>
+Subject: [PATCH] svr: ATEN PE4102 login lockout and event log hooks
+
+Reproduce the four hooks found in the vendor dropbear 2024.86 binary. Lockout
+is per client IP and shared with the web UI and telnet, through the closed
+liblogin_fail_api.so. Failed logins are written to the device event log
+(libevent_api.so, event 9). The libraries are loaded with dlopen(), so the
+package builds without the vendor blobs and runs as stock dropbear when the
+libraries are absent.
+
+Upstream: not applicable (vendor integration)
+Signed-off-by: Sky Huang <onlyfly34@gmail.com>
+---
+diff -urN a/Makefile.in b/Makefile.in
+--- a/Makefile.in	2026-05-10 22:30:00.000000000 +0800
++++ b/Makefile.in	2026-11-10 02:52:59.443838762 +0800
+@@ -48,7 +48,7 @@
+ 		gensignkey.o gendss.o genrsa.o gened25519.o
+ COMMONOBJS = $(patsubst %,$(OBJ_DIR)/%,$(_COMMONOBJS))
+ 
+-_SVROBJS=svr-kex.o svr-auth.o sshpty.o \
++_SVROBJS=svr-kex.o svr-auth.o svr-aten.o sshpty.o \
+ 		svr-authpasswd.o svr-authpubkey.o svr-authpubkeyoptions.o svr-session.o svr-service.o \
+ 		svr-chansession.o svr-runopts.o svr-agentfwd.o svr-main.o svr-x11fwd.o\
+ 		svr-forward.o svr-tcpfwd.o svr-streamfwd.o svr-authpam.o
+diff -urN a/src/svr-aten.c b/src/svr-aten.c
+--- a/src/svr-aten.c	1970-01-01 08:00:00.000000000 +0800
++++ b/src/svr-aten.c	2026-11-10 02:52:59.422460215 +0800
+@@ -0,0 +1,147 @@
++/*
++ * ATEN PE4102 integration: shared login lockout and event log.
++ *
++ * The vendor dropbear (2024.86) was patched to call the closed ATEN libraries
++ * liblogin_fail_api.so and libevent_api.so. Those keep one failed-login counter
++ * per client IP, shared with the web UI and telnet, and write the device event
++ * log. This file reproduces the same four hooks, recovered from the vendor
++ * binary:
++ *   svrAuth_isNeedDisconnect / svrService_isNeedDisconnect
++ *       Login_isFailLock(ip) != 0 -> SSH_MSG_DISCONNECT (reason 14,
++ *       "Login timeout! Please wait a moment and log in again")
++ *   svrAuth_increaseFailCount  (send_msg_userauth_failure, incrfail only)
++ *       Login_addFailCnt(ip); Event_add(9, user, user, ip)  ("%s %s login failed")
++ *   svrAuth_clearFailLock      (send_msg_userauth_success)
++ *       Login_resetMem(ip)
++ * The libraries are looked up with dlopen(), so dropbear builds without the
++ * vendor blobs. When they are missing at runtime the hooks do nothing and
++ * dropbear behaves like stock dropbear.
++ */
++#include "includes.h"
++#include "session.h"
++#include "dbutil.h"
++#include "buffer.h"
++#include "packet.h"
++#include "ssh.h"
++#include "netio.h"
++#include "auth.h"
++#include "svr-aten.h"
++#include <dlfcn.h>
++
++#define ATEN_EVENT_LOGIN_FAILED 9
++#define ATEN_LOCK_MSG "Login timeout! Please wait a moment and log in again"
++
++static int (*p_isFailLock)(const char *ip);
++static int (*p_addFailCnt)(const char *ip);
++static int (*p_resetMem)(const char *ip);
++static int (*p_eventAdd)(int id, const char *a, const char *b, const char *c);
++static int aten_loaded;
++
++/*
++ * The vendor libraries are underlinked: liblogin_fail_api.so and libevent_api.so
++ * use Timer_*, ShareRes_*, Sockipc_*, Model_* and isFileExist without listing
++ * the libraries that provide them, and rely on the executable to load those.
++ * Load the vendor dropbear's NEEDED set into the global scope first, in its
++ * order.
++ */
++static const char *const aten_deps[] = {
++	"libsystemlog.so", "libtimer_helper.so", "libshare_res_helper.so",
++	"libsocket_ipc.so", "libmodel_info_api.so", "libuserio.so",
++};
++
++static void aten_load(void) {
++	void *login, *event;
++	size_t i;
++
++	if (aten_loaded) {
++		return;
++	}
++	aten_loaded = 1;
++	for (i = 0; i < sizeof(aten_deps) / sizeof(aten_deps[0]); i++) {
++		if (!dlopen(aten_deps[i], RTLD_LAZY | RTLD_GLOBAL)) {
++			dropbear_log(LOG_INFO, "ATEN hooks disabled: cannot load %s", aten_deps[i]);
++			return;
++		}
++	}
++	login = dlopen("liblogin_fail_api.so", RTLD_NOW | RTLD_GLOBAL);
++	if (login) {
++		p_isFailLock = (int (*)(const char *))dlsym(login, "Login_isFailLock");
++		p_addFailCnt = (int (*)(const char *))dlsym(login, "Login_addFailCnt");
++		p_resetMem = (int (*)(const char *))dlsym(login, "Login_resetMem");
++	} else {
++		dropbear_log(LOG_INFO, "ATEN hooks disabled: cannot load liblogin_fail_api.so");
++	}
++	event = dlopen("libevent_api.so", RTLD_NOW | RTLD_GLOBAL);
++	if (event) {
++		p_eventAdd = (int (*)(int, const char *, const char *, const char *))
++			dlsym(event, "Event_add");
++	}
++}
++
++/* peer IP string (caller frees), as the vendor code gets it */
++static char *aten_remote_ip(void) {
++	char *host = NULL, *port = NULL;
++
++	get_socket_address(ses.sock_in, NULL, NULL, &host, &port, 0);
++	m_free(port);
++	return host;
++}
++
++static void aten_send_disconnect(void) {
++	CHECKCLEARTOWRITE();
++	buf_putbyte(ses.writepayload, SSH_MSG_DISCONNECT);
++	buf_putint(ses.writepayload, SSH_DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE);
++	buf_putstring(ses.writepayload, ATEN_LOCK_MSG, strlen(ATEN_LOCK_MSG));
++	buf_putstring(ses.writepayload, "", 0);
++	encrypt_packet();
++}
++
++int svr_aten_is_locked(void) {
++	char *ip;
++	int locked = 0;
++
++	aten_load();
++	if (!p_isFailLock) {
++		return 0;
++	}
++	ip = aten_remote_ip();
++	if (ip && p_isFailLock(ip)) {
++		dropbear_log(LOG_NOTICE, "Login_isFailLock is true %s", ip);
++		aten_send_disconnect();
++		locked = 1;
++	}
++	m_free(ip);
++	return locked;
++}
++
++void svr_aten_auth_failed(void) {
++	char *ip;
++	const char *user = ses.authstate.username ? ses.authstate.username : "";
++
++	aten_load();
++	ip = aten_remote_ip();
++	if (!ip) {
++		return;
++	}
++	if (p_addFailCnt && p_addFailCnt(ip)) {
++		dropbear_log(LOG_ERR, "Login_addFailCnt(%s) fail.", ip);
++	}
++	if (p_eventAdd) {
++		p_eventAdd(ATEN_EVENT_LOGIN_FAILED, user, user, ip);
++	}
++	m_free(ip);
++}
++
++void svr_aten_auth_succeeded(void) {
++	char *ip;
++
++	aten_load();
++	if (!p_resetMem) {
++		return;
++	}
++	ip = aten_remote_ip();
++	if (ip && p_resetMem(ip)) {
++		dropbear_log(LOG_ERR, "Login_resetMem(%s) fail.", ip);
++	}
++	m_free(ip);
++}
+diff -urN a/src/svr-aten.h b/src/svr-aten.h
+--- a/src/svr-aten.h	1970-01-01 08:00:00.000000000 +0800
++++ b/src/svr-aten.h	2026-11-10 02:52:59.420143175 +0800
+@@ -0,0 +1,9 @@
++#ifndef DROPBEAR_SVR_ATEN_H_
++#define DROPBEAR_SVR_ATEN_H_
++
++/* ATEN PE4102 login lockout + event log integration (see svr-aten.c). */
++int svr_aten_is_locked(void);
++void svr_aten_auth_failed(void);
++void svr_aten_auth_succeeded(void);
++
++#endif
+diff -urN a/src/svr-auth.c b/src/svr-auth.c
+--- a/src/svr-auth.c	2026-05-10 22:30:00.000000000 +0800
++++ b/src/svr-auth.c	2026-11-10 02:52:59.443715632 +0800
+@@ -34,6 +34,7 @@
+ #include "packet.h"
+ #include "auth.h"
+ #include "runopts.h"
++#include "svr-aten.h"
+ #include "dbrandom.h"
+ 
+ static int checkusername(const char *username, unsigned int userlen);
+@@ -108,6 +109,11 @@
+ 		dropbear_exit("unknown service in auth");
+ 	}
+ 
++	/* ATEN: client IP locked out after too many failures (shared with web/telnet) */
++	if (svr_aten_is_locked()) {
++		goto out;
++	}
++
+ 	/* check username is good before continuing. 
+ 	 * the 'incrfail' varies depending on the auth method to
+ 	 * avoid giving away which users exist on the system through
+@@ -380,6 +386,10 @@
+ 	encrypt_packet();
+ 
+ 	if (incrfail) {
++		svr_aten_auth_failed();
++	}
++
++	if (incrfail) {
+ 		/* The SSH_MSG_AUTH_FAILURE response is delayed to attempt to
+ 		avoid user enumeration and slow brute force attempts.
+ 		The delay is adjusted by the time already spent in processing
+@@ -445,6 +455,8 @@
+ /* Send a success message to the user, and set the "authdone" flag */
+ void send_msg_userauth_success() {
+ 
++	svr_aten_auth_succeeded();
++
+ 	TRACE(("enter send_msg_userauth_success"))
+ 
+ 	CHECKCLEARTOWRITE();
+diff -urN a/src/svr-service.c b/src/svr-service.c
+--- a/src/svr-service.c	2026-05-10 22:30:00.000000000 +0800
++++ b/src/svr-service.c	2026-11-10 02:52:59.443797278 +0800
+@@ -29,6 +29,7 @@
+ #include "packet.h"
+ #include "ssh.h"
+ #include "auth.h"
++#include "svr-aten.h"
+ 
+ static void send_msg_service_accept(const char *name, int len);
+ 
+@@ -43,6 +44,12 @@
+ 
+ 	name = buf_getstring(ses.payload, &len);
+ 
++	/* ATEN: client IP locked out after too many failures */
++	if (svr_aten_is_locked()) {
++		m_free(name);
++		return;
++	}
++
+ 	/* ssh-userauth */
+ 	if (len == SSH_SERVICE_USERAUTH_LEN && 
+ 			strncmp(SSH_SERVICE_USERAUTH, name, len) == 0) {

@@ -65,10 +65,21 @@ installs libcrypto.so.1.1 and libssl.so.1.1 shims that forward to OpenSSL 3. The
 own code is EVP_CIPHER_CTX_block_size, now a macro, and ENGINE_* stubs (no-engine).
 No OpenSSL 1.1 code ships.
 
+dropbear
+--------
+Built from source (2026.91) with patches/dropbear/0001-*.patch, which reproduces the four
+ATEN hooks found in the vendor 2024.86 binary. Lockout is per client IP and shared with the
+web UI and telnet (liblogin_fail_api Login_isFailLock/addFailCnt/resetMem). Failed logins
+go to the event log (libevent_api Event_add, event 9). The vendor libraries are loaded
+with dlopen(). They are underlinked, so the vendor dropbear's NEEDED set is preloaded
+first. If they are missing, dropbear runs as stock dropbear.
+Host keys: the vendor image shipped one static RSA/DSS key that was identical on every
+unit. Now /etc/dropbear -> /nv/data/dropbear, and the /sbin/dropbear wrapper runs
+'dropbear -R', which generates per-device keys on first use and keeps them across reboots.
+
 Kept as vendor blobs (tracked follow-ups)
 -----------------------------------------
   net-snmp      ATEN PDU MIB (1.3.6.1.4.1.21317) is compiled into libnetsnmpmibs.so.35
-  dropbear      ATEN login-lockout / event-log hooks (liblogin_fail_api, libevent_api)
   libmodbus     modbus_server reads the 3.0.6 modbus_mapping_t layout (3.1 differs)
   libcgic       vendor-modified cgic; the CGIs import main() from it
   dhcp6c, ntpclient, libmultipart_parser   no Buildroot package

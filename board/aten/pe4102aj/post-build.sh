@@ -85,6 +85,18 @@ ln -sf fw_printenv sbin/fw_setenv
 for t in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do
 	[ -e "usr/sbin/$t" ] && ln -sf "../usr/sbin/$t" "sbin/$t"
 done
+# dropbear (from source, ATEN lockout hooks patched in): sysinit starts plain 'dropbear'
+# from PATH.  The vendor shipped one static RSA/DSS host key in the image (identical on every
+# unit); instead keep per-device keys on /nv/data, generated on first use (-R).
+rm -rf etc/dropbear
+ln -sfn /nv/data/dropbear etc/dropbear
+cat > sbin/dropbear <<'EOF'
+#!/bin/sh
+# per-device SSH host keys on /nv/data (see board/aten/pe4102aj/post-build.sh)
+mkdir -p /nv/data/dropbear
+exec /usr/sbin/dropbear -R "$@"
+EOF
+chmod 0755 sbin/dropbear
 # iptables 1.8 takes /run/xtables.lock; vendor has no /run tmpfs (cramfs is read-only)
 rm -rf run; ln -sfn var/run run
 

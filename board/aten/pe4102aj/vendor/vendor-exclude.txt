@@ -16,11 +16,11 @@
 /lib/librt*
 /lib/libutil*
 /lib/libgcc_s.so.1
-
 # rebuilt from source by Buildroot
 /bin/busybox
 /bin/openssl
 /bin/curl
+/sbin/dropbear
 /bin/cgi-fcgi
 /bin/wpa_supplicant
 /bin/wpa_cli
@@ -49,10 +49,11 @@
 /lib/libfcgi.so.0
 /lib/libfcgi.so.0.0.0
 /lib/libfreeradius-client.so*
-
 # dead weight: no caller in the vendor image / already broken
 /bin/spidev_test
 /bin/iio_generic_buffer
 /lib/libfcgi++.so*
 # shared static RSA key, expired cert, no consumer
 /etc/CA
+# shared static host keys (identical on every unit) -> per-device keys on /nv/data
+/etc/dropbear
