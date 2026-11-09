@@ -1,0 +1,80 @@
+ATEN PE4102AJ / PE4102G eco PDU — hybrid rootfs
+================================================
+
+Target: Nuvoton NUC977 (ARM926EJ-S, ARMv5TE, soft-float EABI), 64 MiB DRAM,
+32 MiB SPI-NOR, read-only cramfs root (mtd3 bank A / mtd5 bank B, <= 0x900000 bytes),
+/nv/* and /factory are jffs2 created on the device.
+
+The image is a hybrid:
+  1. open-source userland rebuilt from source by Buildroot, which replaces the EOL vendor
+     versions (busybox 1.18.5, OpenSSL 1.1.1w, zlib 1.2.8, lighttpd 1.4.71, ...);
+  2. the closed ATEN daemons, libraries and CGIs, extracted at build time from the
+     official firmware image you supply (they are never committed to this tree);
+  3. the CORS "Allowed Origins" feature as the top layer (board/aten/pe4102aj/cors).
+
+The kernel is not built here (BR2_LINUX_KERNEL is off): use the 5.10 or 6.18 PE4102AJ
+kernel trees. The rootfs needs these from the kernel: CONFIG_COMPAT_32BIT_TIME,
+DEVTMPFS + DEVTMPFS_MOUNT, /dev/etimer0-3, /dev/dma_proxy, GPIO_SYSFS, UART6, AF_ALG.
+
+Build
+-----
+  mkdir -p ~/pe4102/vendor-fw
+  cp PE4102G_1.0.069.bin ~/pe4102/vendor-fw/          # official ATEN OTA image
+  make pe4102aj_rootfs_defconfig
+  make                                                  # or: PE4102_VENDOR_FW=<path.bin> make
+
+Output: output/images/rootfs.cramfs (flash to mtd3/mtd5, or pack with
+encode_ota.py) and rootfs.tar (used by the qemu tests).
+Host needs util-linux fsck.cramfs and python3. Under WSL, strip the Windows entries
+from PATH first: Buildroot rejects PATH entries that contain spaces.
+
+libc ABI (why the toolchain looks the way it does)
+--------------------------------------------------
+The vendor blobs link uClibc-0.9.33.2 with a 32-bit time_t. When the kernel headers are
+>= 5.1, Buildroot builds uClibc-ng with UCLIBC_USE_TIME64=y. The symbol names stay the
+same but timespec/timeval/stat double in size, so every blob call to clock_gettime(),
+gettimeofday(), stat() and similar overruns the caller's stack. Under that libc the vendor
+lighttpd and burnIn_mgr segfault. uclibc-abi.fragment turns TIME64 off. WCHAR and LOCALE
+are on to match the vendor FILE layout. post-build.sh links the 0.9.33 sonames
+(libc.so.0, libpthread.so.0, librt.so.0, ...) to the single uClibc-ng libc.
+
+Gate (CI, no board): test/r2-libc-sweep.sh runs every closed executable under qemu-arm
+with the vendor libc and with the new libc, then compares the results.
+  board/aten/pe4102aj/test/r2-libc-sweep.sh <vendor-rootfs> output/target \
+      <closed-blob-list> qemu-arm-static
+Result on uClibc-ng 1.0.57 (TIME64 off): 106 executables, 0 crashes or loader errors.
+The time64 bootlin libc crashes burnIn_mgr.
+
+OpenSSL
+-------
+Of the closed blobs, only ecoTCP_mgr, libssl_user_api.so and libMaintenanceID_api.so call
+OpenSSL (52 symbols, plus DES_* from the vendor net-snmp). package/openssl11-compat
+installs libcrypto.so.1.1 and libssl.so.1.1 shims that forward to OpenSSL 3. Their only
+own code is EVP_CIPHER_CTX_block_size, now a macro, and ENGINE_* stubs (no-engine).
+No OpenSSL 1.1 code ships.
+
+Kept as vendor blobs (tracked follow-ups)
+-----------------------------------------
+  net-snmp      ATEN PDU MIB (1.3.6.1.4.1.21317) is compiled into libnetsnmpmibs.so.35
+  dropbear      ATEN login-lockout / event-log hooks (liblogin_fail_api, libevent_api)
+  libmodbus     modbus_server reads the 3.0.6 modbus_mapping_t layout (3.1 differs)
+  libcgic       vendor-modified cgic; the CGIs import main() from it
+  dhcp6c, ntpclient, libmultipart_parser   no Buildroot package
+
+Upgrading Buildroot
+-------------------
+Branch pe4102aj-<release> sits on an upstream tag. Everything PE4102AJ-specific lives in
+new files (board/aten/pe4102aj, configs/pe4102aj_rootfs_defconfig,
+package/openssl11-compat). The only edit to an upstream file is one 'source' line in
+package/Config.in. To upgrade:
+  git fetch origin --tags
+  git rebase --onto <new-tag> <old-tag> pe4102aj-<old-release>   # then rename the branch
+  make pe4102aj_rootfs_defconfig && make
+  board/aten/pe4102aj/test/r2-libc-sweep.sh ...                    # libc ABI gate
+Upstream package bumps can change sonames or ABIs (for example libxml2 went from .so.2 to
+.so.16, and OpenSSL renamed symbols). post-build.sh fails the build when a blob NEEDS a
+library that is missing (A7), and the R2 sweep catches libc ABI regressions. Also re-check
+that uclibc.mk still lets the uclibc-abi.fragment keep TIME64 off.
+
+Never run bin/mtp_tool with gen/enc: it irreversibly programs the SoC OTP key. The R2
+sweep runs it only without arguments, which prints usage.
