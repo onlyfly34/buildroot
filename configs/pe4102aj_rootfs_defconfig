@@ -14,7 +14,10 @@ BR2_UCLIBC_CONFIG_FRAGMENT_FILES="board/aten/pe4102aj/uclibc-abi.fragment"
 BR2_TOOLCHAIN_BUILDROOT_WCHAR=y
 BR2_TOOLCHAIN_BUILDROOT_LOCALE=y
 BR2_PTHREADS_NATIVE=y
-BR2_TOOLCHAIN_BUILDROOT_CXX=y
+# no C++: nothing in the image needs libstdc++ (750K compressed); the vendor shipped none
+# BR2_TOOLCHAIN_BUILDROOT_CXX is not set
+# cramfs must fit mtd3/mtd5 (0x900000)
+BR2_OPTIMIZE_S=y
 
 # ---- system: vendor init (busybox init + vendor rcS), devtmpfs (vendor /dev is empty)
 # BR2_LINUX_KERNEL is not set
@@ -27,9 +30,12 @@ BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
 # BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set
 # BR2_PACKAGE_IFUPDOWN_SCRIPTS is not set
 BR2_ROOTFS_POST_BUILD_SCRIPT="board/aten/pe4102aj/post-build.sh"
+BR2_ROOTFS_POST_FAKEROOT_SCRIPT="board/aten/pe4102aj/post-fakeroot.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="board/aten/pe4102aj/post-image.sh"
 
-# ---- busybox 1.37 (+ every applet/flag the vendor glue uses)
+# ---- busybox 1.37: minimal config = the vendor applet set + busybox.fragment requirements
 BR2_PACKAGE_BUSYBOX=y
+BR2_PACKAGE_BUSYBOX_CONFIG="board/aten/pe4102aj/busybox.config"
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="board/aten/pe4102aj/busybox.fragment"
 
 # ---- CVE killers, rebuilt from source
@@ -48,6 +54,23 @@ BR2_PACKAGE_LIBOPENSSL_ENABLE_MODULE=y
 # BR2_PACKAGE_LIBOPENSSL_ENABLE_QUIC is not set
 # BR2_PACKAGE_LIBOPENSSL_ENABLE_CMP is not set
 # BR2_PACKAGE_LIBOPENSSL_ENABLE_SSL_TRACE is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_SSL3 is not set
+# legacy algorithms nothing in the image uses (size + attack surface); keep DES/MD4 (EAP, net-snmp)
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_RC2 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_RC4 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_MD2 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_MDC2 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_BLAKE2 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_ARGON2 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_IDEA is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_SEED is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_RMD160 is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_WHIRLPOOL is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_BLOWFISH is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_CAST is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_SIV is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_PADLOCK_ENGINE is not set
+# BR2_PACKAGE_LIBOPENSSL_ENABLE_LOADER_ENGINE is not set
 BR2_PACKAGE_OPENSSL11_COMPAT=y
 BR2_PACKAGE_LIGHTTPD=y
 BR2_PACKAGE_LIGHTTPD_OPENSSL=y
@@ -56,6 +79,8 @@ BR2_PACKAGE_DNSMASQ=y
 # BR2_PACKAGE_DNSMASQ_TFTP is not set
 BR2_PACKAGE_WPA_SUPPLICANT=y
 BR2_PACKAGE_WPA_SUPPLICANT_WIRED=y
+# wired 802.1X only (no Wi-Fi on the PDU): drops libnl
+# BR2_PACKAGE_WPA_SUPPLICANT_NL80211 is not set
 BR2_PACKAGE_WPA_SUPPLICANT_EAP=y
 BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
 BR2_PACKAGE_WPA_SUPPLICANT_CTRL_IFACE=y

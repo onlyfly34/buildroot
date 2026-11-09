@@ -38,10 +38,15 @@ EXCL=$VWORK/exclude.txt
 # Buildroot skeleton/package files that conflict with the vendor init (vendor rcS owns boot).
 rm -rf "$TARGET"/etc/init.d/S[0-9]* "$TARGET"/etc/init.d/rcK "$TARGET"/etc/lighttpd \
        "$TARGET"/var/www "$TARGET"/usr/share/udhcpc/default.script.d
-rm -f "$TARGET"/etc/{passwd,shadow,group,resolv.conf,inittab,fstab}
+rm -f "$TARGET"/etc/{resolv.conf,inittab,fstab}
 
+# etc/{passwd,shadow,group} stay real files in target/: Buildroot's target-finalize
+# rewrites etc/shadow on every make.  post-fakeroot.sh swaps them for the vendor's
+# /tmp/etc symlinks in the per-image copy.
 log "applying vendor overlay ($(wc -l < "$EXCL") exclusions)"
-rsync -a --force --exclude-from="$EXCL" "$VROOT"/ "$TARGET"/
+rsync -a --force --exclude-from="$EXCL" \
+	--exclude=/etc/passwd --exclude=/etc/shadow --exclude=/etc/group \
+	"$VROOT"/ "$TARGET"/
 
 # ---------------------------------------------------------------- 3. compat links
 cd "$TARGET"
@@ -83,6 +88,19 @@ done
 # iptables 1.8 takes /run/xtables.lock; vendor has no /run tmpfs (cramfs is read-only)
 rm -rf run; ln -sfn var/run run
 
+# ---------------------------------------------------------------- size: drop what nothing uses
+# lighttpd 1.4.82 builds mod_fastcgi/rewrite/redirect/setenv/access in; the vendor conf only
+# loads mod_cgi + mod_openssl as plugins, and h2proto auto-loads mod_h2.
+for m in usr/lib/lighttpd/mod_*.so; do
+	case ${m##*/} in mod_cgi.so|mod_openssl.so|mod_h2.so) ;; *) rm -f "$m" ;; esac
+done
+# test/dev/example tools installed by library packages
+rm -f usr/bin/pcretest usr/bin/pcregrep usr/bin/pcre2test usr/bin/pcre2grep \
+      usr/bin/xmllint usr/bin/xmlcatalog usr/bin/iptables-xml usr/bin/wcurl \
+      usr/bin/msgfmt usr/bin/msgmerge usr/bin/xgettext \
+      usr/sbin/radexample usr/sbin/radembedded usr/sbin/radlogin usr/sbin/radstatus \
+      usr/sbin/radacct usr/sbin/radiusclient usr/sbin/login.radius usr/sbin/lighttpd-angel
+
 # ---------------------------------------------------------------- mountpoints (empty dirs)
 mkdir -p dev proc sys tmp var factory lib/modules account.def \
          nv/config nv/config2 nv/data nv/data2 nv/event nv/event2
@@ -94,13 +112,27 @@ sh "$BOARD/cors/apply-cors.sh" "$TARGET"
 log "A7: checking NEEDED/interpreter closure"
 READELF=${TARGET_CROSS:-arm-buildroot-linux-uclibcgnueabi-}readelf
 command -v "$READELF" >/dev/null || READELF=readelf
+# in_target <path>: does <path> exist inside the image?  Symlinks are followed with the
+# image as root (the vendor ships absolute links such as /lib/libcgic.so -> /web/cgi/...).
+in_target() {
+	local p=${1#/} l _
+	for _ in 1 2 3 4 5 6 7 8; do
+		[ -L "$TARGET/$p" ] || break
+		l=$(readlink "$TARGET/$p")
+		case $l in
+		/*) p=${l#/} ;;
+		*) p=$(dirname "$p")/$l ;;
+		esac
+	done
+	[ -e "$TARGET/$p" ] && [ ! -L "$TARGET/$p" ]
+}
 missing=0
 while IFS= read -r -d '' f; do
 	head -c4 "$f" 2>/dev/null | grep -q 'ELF' || continue
 	interp=$("$READELF" -lW "$f" 2>/dev/null | sed -n 's/.*Requesting program interpreter: \(.*\)]/\1/p')
-	if [ -n "$interp" ] && [ ! -e "$TARGET$interp" ]; then echo "  MISSING interp $interp <- ${f#"$TARGET"}"; missing=1; fi
+	if [ -n "$interp" ] && ! in_target "$interp"; then echo "  MISSING interp $interp <- ${f#./}"; missing=1; fi
 	for n in $("$READELF" -dW "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-		[ -e "lib/$n" ] || [ -e "usr/lib/$n" ] || { echo "  MISSING $n <- ${f#"$TARGET"}"; missing=1; }
+		in_target "lib/$n" || in_target "usr/lib/$n" || { echo "  MISSING $n <- ${f#./}"; missing=1; }
 	done
 done < <(find . -type f -print0)
 [ $missing -eq 0 ] || { echo "A7 FAIL: unresolved libraries (see above)" >&2; exit 1; }

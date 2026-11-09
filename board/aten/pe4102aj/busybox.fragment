@@ -94,3 +94,5 @@ CONFIG_LINUXRC=y
 # blobs find tools via PATH, not applet preference
 # CONFIG_FEATURE_SH_STANDALONE is not set
 # CONFIG_FEATURE_PREFER_APPLETS is not set
+# Buildroot builds with _FILE_OFFSET_BITS=64: busybox off_t must match
+CONFIG_LFS=y
