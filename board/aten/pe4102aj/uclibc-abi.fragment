@@ -1,0 +1,9 @@
+# uClibc-ng ABI pinned to the vendor blobs (uClibc-0.9.33.2, 32-bit time_t).
+#
+# Buildroot >= 2023 turns on UCLIBC_USE_TIME64 whenever the kernel headers are >= 5.1.
+# The vendor daemons were built against 32-bit time_t: with TIME64 on, the same symbol
+# names (clock_gettime, gettimeofday, stat, localtime, ...) take 16-byte timespec/timeval,
+# and every blob call overruns its 8-byte stack struct (R3 gate: vendor lighttpd -v
+# segfaults in server_init right after clock_gettime64 under the bootlin time64 libc).
+# Buildroot's uclibc.mk fixups only ever *disable* TIME64, so this setting sticks.
+# UCLIBC_USE_TIME64 is not set
