@@ -1,0 +1,75 @@
+<!-- CORS Allowed-Origins feature: injected into the vendor Security page.
+     Self-contained; inserts a native-looking section after the IP Filter block
+     and talks to /api/cors-config, reusing the vendor session (SID). -->
+<script>
+(function () {
+  var API = '/api/cors-config';
+  var SID = null;
+
+  // Capture the vendor session id from any outgoing request (?...&SID=xxx).
+  function grab(u){ try { var m=(''+u).match(/[?&]SID=([^&]+)/); if (m) SID=decodeURIComponent(m[1]); } catch(e){} }
+  var _open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(m,u){ grab(u); return _open.apply(this, arguments); };
+  if (window.fetch){ var _f=window.fetch; window.fetch=function(u){ grab(typeof u==='string'?u:(u&&u.url)); return _f.apply(this, arguments); }; }
+
+  function byId(i){ return document.getElementById(i); }
+  function msg(t,c){ var m=byId('corsMsg'); if(m){ m.textContent=t||''; m.style.color=c||'#1a7f4b'; } }
+  function withSid(cb){
+    if (SID) return cb(SID);
+    var n=0, iv=setInterval(function(){ if (SID || ++n>40){ clearInterval(iv); cb(SID); } }, 100);
+  }
+
+  function load(){
+    withSid(function(sid){
+      if(!sid){ msg('Cannot read session id — reload the page.', '#b4231f'); return; }
+      fetch(API+'?SID='+encodeURIComponent(sid), {method:'GET'})
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+        .then(function(x){
+          if (x.s===200){ byId('corsOrigins').value=(x.j.allowedOrigins||[]).join('\n'); }
+          else { msg((x.j&&x.j.error)||'Load failed', '#b4231f'); }
+        })
+        .catch(function(){ msg('Load error', '#b4231f'); });
+    });
+  }
+
+  function save(){
+    withSid(function(sid){
+      if(!sid){ msg('Cannot read session id.', '#b4231f'); return; }
+      var btn=byId('corsSaveBtn'); btn.disabled=true; msg('Saving…', '#555');
+      fetch(API+'?SID='+encodeURIComponent(sid), {method:'POST', headers:{'Content-Type':'text/plain'}, body:byId('corsOrigins').value})
+        .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+        .then(function(x){
+          if (x.s===200 && x.j.saved){ byId('corsOrigins').value=(x.j.allowedOrigins||[]).join('\n'); msg('Saved ✓', '#1a7f4b'); }
+          else { var e=(x.j&&x.j.entry)?(': '+x.j.entry):''; msg(((x.j&&x.j.error)||'Save failed')+e, '#b4231f'); }
+        })
+        .catch(function(){ msg('Network error while saving.', '#b4231f'); })
+        .then(function(){ btn.disabled=false; });
+    });
+  }
+
+  function build(anchor){
+    if (byId('corsDIV')) return;
+    var wrap=document.createElement('div'); wrap.id='corsDIV'; wrap.style.marginTop='8px';
+    wrap.innerHTML =
+      '<span class="texmin_bluebo titleSpan">Allowed Origins (CORS)</span>' +
+      '<div class="sectionDiv"><table><tbody><tr><td style="padding:8px 10px">' +
+        '<div style="color:#555;margin-bottom:6px;max-width:560px">Administrator only. One origin per line. A single <b>*</b> matches exactly one DNS label — <code>https://*.rebb.mediatek.inc</code> allows <code>https://abc.rebb.mediatek.inc</code> but not <code>https://a.b.rebb.mediatek.inc</code>. An empty list disables CORS (no <code>Access-Control-*</code> headers are ever sent); the exact matched Origin is reflected, never <code>*</code>.</div>' +
+        '<textarea id="corsOrigins" spellcheck="false" style="width:480px;height:120px;font-family:monospace;font-size:12px;padding:6px" placeholder="https://*.rebb.mediatek.inc"></textarea>' +
+        '<div style="margin-top:8px"><input type="button" class="buttonStyle" id="corsSaveBtn" value="Save"/>' +
+        '<span id="corsMsg" style="margin-left:12px;font-weight:bold"></span></div>' +
+      '</td></tr></tbody></table></div>';
+    anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+    byId('corsSaveBtn').onclick=save;
+    load();
+  }
+
+  // Inject after the IP Filter section once it exists.
+  var tries=0;
+  var iv=setInterval(function(){
+    var a=byId('filterDIV');
+    if (a){ clearInterval(iv); build(a); }
+    else if (++tries>100){ clearInterval(iv);
+      var s=document.querySelectorAll('.sectionDiv'); if (s.length) build(s[s.length-1]); }
+  }, 100);
+})();
+</script>

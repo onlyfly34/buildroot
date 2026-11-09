@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CORS Allowed Origins</title>
+<style>
+  :root { --fg:#1b2733; --muted:#6b7a8d; --line:#d7dee6; --accent:#1769aa; --bg:#f4f6f9; --card:#fff; --ok:#1a7f4b; --err:#b4231f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif; color:var(--fg); background:var(--bg); }
+  .wrap { max-width:720px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  label { font-weight:600; display:block; margin-bottom:6px; }
+  textarea { width:100%; min-height:150px; padding:10px; border:1px solid var(--line); border-radius:8px;
+             font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; resize:vertical; color:var(--fg); background:#fff; }
+  .hint { color:var(--muted); font-size:12.5px; margin:8px 0 0; }
+  .hint code { background:#eef2f6; padding:1px 5px; border-radius:4px; }
+  .row { display:flex; gap:10px; align-items:center; margin-top:16px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 18px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  .msg { margin-left:auto; font-weight:600; }
+  .msg.ok { color:var(--ok); } .msg.err { color:var(--err); }
+  .gate { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Allowed Origins (CORS)</h1>
+  <p class="sub">Administrator only. Browsers are allowed to make cross-origin requests to this PDU only from the origins listed here.</p>
+
+  <div class="card" id="editor">
+    <label for="origins">Allowed origins — one per line</label>
+    <textarea id="origins" spellcheck="false" placeholder="https://*.rebb.mediatek.inc&#10;https://dashboard.example.com"></textarea>
+    <p class="hint">
+      One entry per line. A single <code>*</code> matches exactly one DNS label:
+      <code>https://*.rebb.mediatek.inc</code> allows <code>https://abc.rebb.mediatek.inc</code>
+      but not <code>https://a.b.rebb.mediatek.inc</code>. Empty list disables CORS (no
+      <code>Access-Control-*</code> headers are ever sent). The exact matched Origin is reflected; <code>*</code> is never used.
+    </p>
+    <div class="row">
+      <button id="save" type="button">Save</button>
+      <span class="msg" id="msg"></span>
+    </div>
+  </div>
+
+  <div class="card gate" id="gate">
+    <strong>Administrator privilege required.</strong>
+    <p class="sub" style="margin:8px 0 0">Please sign in to this PDU as an administrator, then reload this page.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = "/api/cors-config";
+  var ta = document.getElementById("origins");
+  var btn = document.getElementById("save");
+  var msg = document.getElementById("msg");
+  var editor = document.getElementById("editor");
+  var gate = document.getElementById("gate");
+
+  function setMsg(text, cls) { msg.textContent = text || ""; msg.className = "msg" + (cls ? " " + cls : ""); }
+
+  function showGate() { editor.style.display = "none"; gate.style.display = "block"; }
+
+  function load() {
+    fetch(API, { method: "GET", credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+      .then(function (r) {
+        if (r.status === 403 || r.status === 401) { showGate(); return null; }
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j) return;
+        ta.value = (j.allowedOrigins || []).join("\n");
+      })
+      .catch(function () { setMsg("Could not load current settings.", "err"); });
+  }
+
+  function save() {
+    btn.disabled = true; setMsg("Saving…");
+    // send as text/plain, one origin per line; server validates every entry
+    fetch(API, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "text/plain", "X-Requested-With": "XMLHttpRequest" },
+      body: ta.value
+    })
+    .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+    .then(function (res) {
+      if (res.status === 200 && res.body.saved) {
+        ta.value = (res.body.allowedOrigins || []).join("\n");
+        setMsg("Saved ✓", "ok");
+      } else if (res.status === 403 || res.status === 401) {
+        showGate();
+      } else {
+        var e = res.body && res.body.entry ? (": " + res.body.entry) : "";
+        setMsg((res.body && res.body.error ? res.body.error : "Save failed") + e, "err");
+      }
+    })
+    .catch(function () { setMsg("Network error while saving.", "err"); })
+    .finally(function () { btn.disabled = false; });
+  }
+
+  btn.addEventListener("click", save);
+  load();
+})();
+</script>
+</body>
+</html>
