@@ -38,12 +38,24 @@ lighttpd and burnIn_mgr segfault. uclibc-abi.fragment turns TIME64 off. WCHAR an
 are on to match the vendor FILE layout. post-build.sh links the 0.9.33 sonames
 (libc.so.0, libpthread.so.0, librt.so.0, ...) to the single uClibc-ng libc.
 
-Gate (CI, no board): test/r2-libc-sweep.sh runs every closed executable under qemu-arm
-with the vendor libc and with the new libc, then compares the results.
-  board/aten/pe4102aj/test/r2-libc-sweep.sh <vendor-rootfs> output/target \
-      <closed-blob-list> qemu-arm-static
-Result on uClibc-ng 1.0.57 (TIME64 off): 106 executables, 0 crashes or loader errors.
-The time64 bootlin libc crashes burnIn_mgr.
+Build-time gates (no board needed)
+----------------------------------
+  A7  post-build.sh    every NEEDED library and ELF interpreter in the image resolves
+                       (symlinks are followed with the image as root)
+  A3  post-image.sh    rootfs.cramfs <= 0x900000 (the mtd3/mtd5 partition size)
+  R2  test/r2-libc-sweep.sh
+      Runs every closed executable twice under qemu-arm-static, once in the vendor rootfs
+      and once in the new root, then compares exit code and output. Each run is chroot'ed
+      inside an unprivileged user+mount+net namespace, so the vendor's absolute symlinks
+      (/lib/libcgic.so -> /web/cgi/..., /etc/passwd -> /tmp/etc/...) resolve as on the
+      device and the CGIs really execute.
+        MODE=libc  vendor rootfs with only the libc swapped (the R3 libc ABI verdict)
+        MODE=image the complete image (OpenSSL 3 through the shims, libxml2.so.16, ...)
+        BIND_NOW=1 LD_BIND_NOW=1, so a missing function fails even on paths that never run
+      board/aten/pe4102aj/test/r2-libc-sweep.sh <vendor-rootfs> output/target \
+          <closed-blob-list> qemu-arm-static
+      On uClibc-ng 1.0.57 with TIME64 off: no crashes and no loader errors. On the time64
+      bootlin libc, burnIn_mgr crashes.
 
 OpenSSL
 -------
