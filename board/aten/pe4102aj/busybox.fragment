@@ -1,0 +1,96 @@
+# busybox 1.37 additions on top of Buildroot's package/busybox/busybox.config, so every
+# applet/flag the vendor init glue and closed daemons call (via system()/popen()) exists.
+# Sources: compat analysis of rootfs 1.0.069 (rcS, init.d/httpd, init.d/snmpd,
+# udhcpc default.script, strings of sysinit/networkd/accountd/init_telnetd/libsys_time_api/...).
+
+# init_telnetd: 'telnetd [-b 127.0.0.1:23] -l telsh'
+CONFIG_TELNETD=y
+CONFIG_FEATURE_TELNETD_STANDALONE=y
+CONFIG_TELNET=y
+# libsched_api / libcrontab_maint_api write /var/spool/cron/crontabs/root
+CONFIG_CROND=y
+CONFIG_CRONTAB=y
+CONFIG_FEATURE_CROND_DIR="/var/spool/cron"
+# accountd: adduser -h -s -g, addgroup <u> root, delgroup <u> root, deluser, passwd -l/-u/-d
+CONFIG_ADDUSER=y
+CONFIG_ADDGROUP=y
+CONFIG_DELUSER=y
+CONFIG_DELGROUP=y
+CONFIG_FEATURE_ADDUSER_TO_GROUP=y
+CONFIG_FEATURE_DEL_USER_FROM_GROUP=y
+CONFIG_PASSWD=y
+CONFIG_CHPASSWD=y
+CONFIG_CRYPTPW=y
+CONFIG_MKPASSWD=y
+CONFIG_LOGIN=y
+CONFIG_GETTY=y
+CONFIG_FEATURE_SHADOWPASSWDS=y
+CONFIG_USE_BB_CRYPT=y
+CONFIG_FEATURE_DEFAULT_PASSWD_ALGO="md5"
+# vendor busybox was 0755, never setuid
+# CONFIG_FEATURE_SUID is not set
+# networkd bridge mode / udhcpd parity
+CONFIG_BRCTL=y
+CONFIG_UDHCPD=y
+CONFIG_UDHCPC=y
+CONFIG_FEATURE_UDHCPC_ARPING=y
+CONFIG_UDHCPC_DEFAULT_SCRIPT="/usr/share/udhcpc/default.script"
+# vendor shell idioms: '&>' redirections, '[ a == b ]'
+CONFIG_ASH=y
+CONFIG_SH_IS_ASH=y
+CONFIG_ASH_BASH_COMPAT=y
+CONFIG_ASH_TEST=y
+CONFIG_ASH_ECHO=y
+CONFIG_ASH_PRINTF=y
+CONFIG_FEATURE_FANCY_ECHO=y
+# syslogd -s 128 ; klogd
+CONFIG_SYSLOGD=y
+CONFIG_FEATURE_ROTATE_LOGFILE=y
+CONFIG_KLOGD=y
+CONFIG_FEATURE_KLOGD_KLOGCTL=y
+# network tools used by networkd / libnetwork_api / libifnet / burnIn_mgr / outlet_ctrl_mgr
+CONFIG_IFCONFIG=y
+CONFIG_FEATURE_IFCONFIG_HW=y
+CONFIG_FEATURE_IFCONFIG_STATUS=y
+CONFIG_FEATURE_IPV6=y
+CONFIG_ROUTE=y
+CONFIG_ARP=y
+CONFIG_ARPING=y
+CONFIG_ETHER_WAKE=y
+CONFIG_PING=y
+CONFIG_PING6=y
+# init_task: insmod %s/%s.ko, rmmod
+CONFIG_INSMOD=y
+CONFIG_RMMOD=y
+CONFIG_LSMOD=y
+CONFIG_MODINFO=y
+# CONFIG_MODPROBE_SMALL is not set
+# rcS / init_task / libfs_api mounts
+CONFIG_MOUNT=y
+CONFIG_FEATURE_MOUNT_FSTAB=y
+CONFIG_FEATURE_MOUNT_FLAGS=y
+CONFIG_UMOUNT=y
+CONFIG_FEATURE_DEVPTS=y
+# backup/restore/dumpData CGIs
+CONFIG_TAR=y
+CONFIG_FEATURE_TAR_CREATE=y
+CONFIG_GZIP=y
+CONFIG_GUNZIP=y
+CONFIG_ZCAT=y
+# misc parity with the vendor applet set
+CONFIG_HWCLOCK=y
+CONFIG_KILLALL5=y
+CONFIG_FSYNC=y
+CONFIG_UNEXPAND=y
+CONFIG_MKDOSFS=y
+CONFIG_MKFS_VFAT=y
+CONFIG_FDISK=y
+CONFIG_FDFORMAT=y
+CONFIG_EJECT=y
+CONFIG_LSUSB=y
+CONFIG_CHROOT=y
+CONFIG_PRINTENV=y
+CONFIG_LINUXRC=y
+# blobs find tools via PATH, not applet preference
+# CONFIG_FEATURE_SH_STANDALONE is not set
+# CONFIG_FEATURE_PREFER_APPLETS is not set
