@@ -109,6 +109,14 @@ if ! grep -q 'tmpfs /dev/shm' etc/init.d/rcS; then
 	grep -q 'tmpfs /dev/shm' etc/init.d/rcS || { echo "rcS: devpts anchor not found" >&2; exit 1; }
 fi
 
+# The blobs start helpers with execvp() (libuserio doExec: init_task -> model_init_task in
+# /sbin), which needs an exported PATH.  busybox init exports one, but rcS run from
+# init=/bin/sh (bring-up/HIL) inherits none: ash's default path is not exported, execvp
+# falls back to /bin:/usr/bin, and init_task fails "error on model init".
+if ! grep -q '^export PATH=' etc/init.d/rcS; then
+	sed -i '1a export PATH=/sbin:/usr/sbin:/bin:/usr/bin' etc/init.d/rcS
+fi
+
 # ---------------------------------------------------------------- size: drop what nothing uses
 # lighttpd 1.4.82 builds mod_fastcgi/rewrite/redirect/setenv/access in; the vendor conf only
 # loads mod_cgi + mod_openssl as plugins, and h2proto auto-loads mod_h2.
