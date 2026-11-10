@@ -117,6 +117,16 @@ if ! grep -q '^export PATH=' etc/init.d/rcS; then
 	sed -i '1a export PATH=/sbin:/usr/sbin:/bin:/usr/bin' etc/init.d/rcS
 fi
 
+# SoC watchdog guard (files/wdt-guard): arms /dev/watchdog right after 'mount -a' and
+# keeps kicking only while monitord/burnIn_mgr is up (boot deadline 600 s).  The
+# external WDI is fed by the kernel and misses userspace hangs; this covers a hang
+# before monitord is up, or monitord itself dying.
+install -D -m 0755 "$BOARD/files/wdt-guard" sbin/wdt-guard
+if ! grep -q 'wdt-guard' etc/init.d/rcS; then
+	sed -i '/^mount -a$/a /sbin/wdt-guard &' etc/init.d/rcS
+	grep -q '^/sbin/wdt-guard &$' etc/init.d/rcS || { echo "rcS: 'mount -a' anchor not found" >&2; exit 1; }
+fi
+
 # ---------------------------------------------------------------- size: drop what nothing uses
 # lighttpd 1.4.82 builds mod_fastcgi/rewrite/redirect/setenv/access in; the vendor conf only
 # loads mod_cgi + mod_openssl as plugins, and h2proto auto-loads mod_h2.

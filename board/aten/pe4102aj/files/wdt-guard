@@ -1,0 +1,61 @@
+#!/bin/sh
+# wdt-guard: arm the NUC970 SoC watchdog (/dev/watchdog, ~9 s, nowayout) and keep
+# kicking it only while userspace is healthy.
+#
+#   boot phase: kick until the supervisor (monitord, or burnIn_mgr in burn-in mode)
+#               is running, for at most BOOT_DEADLINE seconds
+#   run phase:  kick while the supervisor is alive.  monitord supervises the other
+#               daemons itself (ATEN etimer SW-WDT); this adds the missing layer for
+#               a hang before monitord is up, or monitord itself dying
+#
+# When the deadline passes or the supervisor disappears, kicking stops and the SoC
+# resets about 9 s later.  The external WDI watchdog is fed by the kernel, so it only
+# catches kernel death.  Touch /nv/data/wdt_disable for bring-up: the guard then only
+# kicks (it cannot disarm, the driver is nowayout).  No /dev/watchdog: does nothing.
+#
+# Started from rcS right after 'mount -a' (see board/aten/pe4102aj/post-build.sh).
+
+DEV=${WDT_DEV:-/dev/watchdog}
+INTERVAL=${WDT_INTERVAL:-2}
+BOOT_DEADLINE=${WDT_BOOT_DEADLINE:-600}
+DISABLE=${WDT_DISABLE_FILE:-/nv/data/wdt_disable}
+SUPERVISORS=${WDT_SUPERVISORS:-"monitord burnIn_mgr"}
+
+say() { { echo "wdt-guard: $*" > /dev/kmsg; } 2>/dev/null || echo "wdt-guard: $*" >&2; }
+
+supervisor_alive() {
+	for p in /proc/[0-9]*; do
+		read -r c < "$p/comm" 2>/dev/null || continue
+		for s in $SUPERVISORS; do
+			[ "$c" = "$s" ] && return 0
+		done
+	done
+	return 1
+}
+
+[ -c "$DEV" ] || [ -n "$WDT_DEV" ] || exit 0
+exec 3> "$DEV" || exit 0
+say "armed $DEV (boot deadline ${BOOT_DEADLINE}s, kick every ${INTERVAL}s)"
+
+t=0
+seen=0
+while :; do
+	if [ -e "$DISABLE" ]; then
+		:
+	elif supervisor_alive; then
+		[ "$seen" = 1 ] || say "supervisor up after ${t}s"
+		seen=1
+	elif [ "$seen" = 1 ]; then
+		say "supervisor gone, stop kicking: SoC reset follows"
+		break
+	elif [ "$t" -ge "$BOOT_DEADLINE" ]; then
+		say "no supervisor after ${BOOT_DEADLINE}s, stop kicking: SoC reset follows"
+		break
+	fi
+	printf 'k' >&3
+	sleep "$INTERVAL"
+	t=$((t + INTERVAL))
+done
+# keep the device open without kicking (a close without the magic char does not stop
+# a nowayout watchdog anyway)
+while :; do sleep 3600; done
