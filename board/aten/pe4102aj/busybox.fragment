@@ -96,3 +96,6 @@ CONFIG_LINUXRC=y
 # CONFIG_FEATURE_PREFER_APPLETS is not set
 # Buildroot builds with _FILE_OFFSET_BITS=64: busybox off_t must match
 CONFIG_LFS=y
+# bring-up/HIL: read SoC registers (RTC/LXT, WDT) without a debugger; needs kernel /dev/mem.
+# Drop for a production image (raw physical-memory access, root only).
+CONFIG_DEVMEM=y
