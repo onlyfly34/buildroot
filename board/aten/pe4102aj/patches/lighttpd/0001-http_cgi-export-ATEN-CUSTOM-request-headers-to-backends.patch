@@ -1,0 +1,44 @@
+From: Sky Huang <onlyfly34@gmail.com>
+Subject: [PATCH] http_cgi: export ATEN CUSTOM_* request headers to backends
+
+The vendor lighttpd (1.4.71) shipped on the ATEN PE4102 also passed the
+Authorization, Origin and Access-Control-Request-Headers request headers to
+CGI/FastCGI backends as CUSTOM_AUTHORIZATION, CUSTOM_ORIGIN and
+CUSTOM_ACCESS_CTRL_REQ_HEADERS. The closed restful.fcgi, through
+libfcgi_user.so, reads the REST token only from CUSTOM_AUTHORIZATION. Without
+this, every authenticated /api request fails with HTTP 400 "The field is not
+found: Authorization".
+
+Upstream: not applicable (vendor integration)
+Signed-off-by: Sky Huang <onlyfly34@gmail.com>
+---
+diff -urN a/src/http_cgi.c b/src/http_cgi.c
+--- a/src/http_cgi.c	2025-09-13 03:08:20.000000000 +0800
++++ b/src/http_cgi.c	2026-11-10 09:46:34.272025087 +0800
+@@ -356,6 +356,26 @@
+         }
+     }
+ 
++    /* ATEN PE4102: the vendor lighttpd also exported these request headers under
++     * CUSTOM_* names; the closed restful.fcgi (libfcgi_user.so) reads the REST
++     * token only from CUSTOM_AUTHORIZATION and the CORS inputs from
++     * CUSTOM_ORIGIN / CUSTOM_ACCESS_CTRL_REQ_HEADERS. */
++    {
++        static const struct { const char *h; uint32_t hlen; const char *e; uint32_t elen; } aten[] = {
++          { CONST_STR_LEN("Authorization"), CONST_STR_LEN("CUSTOM_AUTHORIZATION") },
++          { CONST_STR_LEN("Origin"), CONST_STR_LEN("CUSTOM_ORIGIN") },
++          { CONST_STR_LEN("Access-Control-Request-Headers"),
++            CONST_STR_LEN("CUSTOM_ACCESS_CTRL_REQ_HEADERS") },
++        };
++        for (n = 0; n < sizeof(aten)/sizeof(*aten); ++n) {
++            const buffer * const vb =
++              http_header_request_get(r, http_header_hkey_get(aten[n].h, aten[n].hlen),
++                                      aten[n].h, aten[n].hlen);
++            if (vb && !buffer_is_blank(vb))
++                rc |= cb(vdata, aten[n].e, aten[n].elen, BUF_PTR_LEN(vb));
++        }
++    }
++
+     con->srv->request_env(r);
+ 
+     for (n = 0; n < r->env.used; n++) {
