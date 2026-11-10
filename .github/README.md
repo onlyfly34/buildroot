@@ -9,7 +9,7 @@ keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
 
 | Layer | Content |
 |---|---|
-| Built from source | uClibc-ng 1.0.57, BusyBox 1.37, **OpenSSL 3.6**, lighttpd 1.4.82, dropbear 2026.91, dnsmasq 2.92, wpa_supplicant 2.11 (wired 802.1X), iptables 1.8.11, curl 8.20, libxml2 2.15, cJSON, PCRE, fcgi, freeradius-client |
+| Built from source | uClibc-ng 1.0.57, BusyBox 1.37, **OpenSSL 3.6**, lighttpd 1.4.82, dropbear 2026.91, dnsmasq 2.92, wpa_supplicant 2.11 (wired 802.1X), net-snmp 5.9.4 (with a reimplemented ATEN PDU MIB), iptables 1.8.11, curl 8.20, libxml2 2.15, cJSON, PCRE, fcgi, freeradius-client |
 | Vendor blobs | The closed ATEN daemons, libraries and CGIs (configd, outlet/sensor/event managers, restful.fcgi, …). They are **extracted at build time from the official firmware you supply** and are never stored in this repository |
 | Top layer | "Allowed Origins" CORS feature: admin allow-list with single-label wildcards, and a `/cors-api/` REST proxy |
 
@@ -25,7 +25,7 @@ Everything PE4102AJ-specific is in **new files** (`board/aten/pe4102aj/`, `confi
 `package/Config.in`, so moving to a newer Buildroot is a plain rebase (see
 [Upgrading Buildroot](#upgrading-buildroot)).
 
-## Status (hardware-validated 2026-11-10)
+## Status (hardware-validated 2026-11-10/11)
 
 | Check | Result |
 |---|---|
@@ -35,9 +35,10 @@ Everything PE4102AJ-specific is in **new files** (`board/aten/pe4102aj/`, `confi
 | Web 80/443, login, REST API with token, outlet on/off | ✅ |
 | CORS allow-list (exact origin plus `Vary`, others denied, preflight) | ✅ |
 | SSH: per-IP lockout shared with the web UI, "login failed" events, per-device host key | ✅ |
-| cramfs fits the 0x900000 rootfs partition | ✅ 9,179,136 B |
-| SoC watchdog guard (`wdt-guard`) | built, hardware test pending |
-| Flash install through the vendor OTA path | pending |
+| SNMP: net-snmp 5.9.4 + ATEN MIB (`aten_pdu.so`): all 491 columns read without error, SET with readback/restore, outlet/bank/device control, reboot, default-password lock | ✅ |
+| cramfs fits the 0x900000 rootfs partition | ✅ 8,708,096 B |
+| SoC watchdog guard (`wdt-guard`, 1 s kick; needs the kernel WDT on pclk4096, 3 s timeout) | ✅ |
+| Flash install through the vendor OTA path (inactive bank) | ✅ |
 
 ## Building
 
@@ -106,9 +107,12 @@ fallback.
 
 ## Known issues / residual risks
 
-- **net-snmp is still the vendor 5.8 stack.** The ATEN PDU MIB (enterprise 21317, ATEN-PE-CFG plus a
-  newer `.1.3.2.3` module) is compiled into the vendor `libnetsnmpmibs`. A reimplementation on
-  net-snmp 5.9.4 is in progress.
+- The ATEN PDU MIB (enterprise 21317: ATEN-PE-CFG and the newer `.1.3.2.3` module) is a
+  reimplementation (`package/aten-snmp-mib`) of the plugin the vendor compiled into its net-snmp 5.8
+  `libnetsnmpmibs`, checked against the vendor snmpd column by column under qemu and on hardware.
+  There was no live vendor baseline for SET on hardware; SET behaviour follows the disassembly.
+  SNMP stays locked (authorizationError) until the factory SNMP password/community is changed, as on
+  the vendor firmware.
 - Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
   dhcp6c and ntpclient.
 - The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.
