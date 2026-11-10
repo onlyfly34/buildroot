@@ -16,7 +16,10 @@
 # Started from rcS right after 'mount -a' (see board/aten/pe4102aj/post-build.sh).
 
 DEV=${WDT_DEV:-/dev/watchdog}
-INTERVAL=${WDT_INTERVAL:-2}
+# The 32.768 kHz LXT is dead on this board, so the kernel clocks the WDT from PCLK/4096:
+# hardware timeout ~3.6 s.  Kick every second so a slow /proc scan under load (OTA flash
+# writes) still leaves >2 s of margin.
+INTERVAL=${WDT_INTERVAL:-1}
 BOOT_DEADLINE=${WDT_BOOT_DEADLINE:-600}
 DISABLE=${WDT_DISABLE_FILE:-/nv/data/wdt_disable}
 SUPERVISORS=${WDT_SUPERVISORS:-"monitord burnIn_mgr"}
