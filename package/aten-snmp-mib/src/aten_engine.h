@@ -81,5 +81,34 @@ extern const unsigned aten_ndesc;
 int aten_getPartModelInfo(uint32_t sta, unsigned key, void *out);
 int aten_mac_from_str(const char *s, uint8_t *out, size_t n);
 int aten_ip_from_str(const char *s, uint8_t *out, size_t n, uint8_t *len);
+int aten_bool_from_snmp(int v, vbool *b);	/* getInternalBoolFromSNMP: 2 -> 1, 1 -> 0, else -1 */
+int aten_set_config_str(const SubDesc *s, HandlerInfo *hi);	/* setConfigCacheStrAllowEmpty */
+
+/* getPartModelInfo keys */
+enum { PM_BANKS, PM_OUTLETS, PM_SENSORS, PM_DRYCONTACTS, PM_BREAKERS, PM_SWITCHABLE,
+       PM_PERPORT_METER, PM_CAP, PM_POP_PRIO, PM_AUTOPING, PM_PHASES, PM_LOCAL_LOCK };
+
+/*
+ * Vendor API beyond aten_api.h, bound lazily by name from the dlopen()ed vendor libraries:
+ *   VAPI(int, User_getStr, (int key, int uid, char *out, size_t n))   at file scope, then
+ *   VCALL(User_getStr, key, uid, buf, sizeof buf)   -> -1 (and a log line) if the symbol is missing.
+ * VCALL is only for functions returning int; use vapi_<name>() directly otherwise.
+ */
+void aten_api_missing(const char *name);
+#define VAPI(ret, name, args) \
+	static ret (*name##_fp) args; \
+	static ret (*vapi_##name(void)) args \
+	{ \
+		if (!name##_fp) \
+			*(void **)&name##_fp = aten_api_sym(#name); \
+		return name##_fp; \
+	}
+#define VCALL(name, ...) \
+	(vapi_##name() ? vapi_##name()(__VA_ARGS__) : (aten_api_missing(#name), -1))
+
+/* helpers that the vendor kept inside libnetsnmpmibs and several hook groups share */
+int isThrValid(const SubDesc *s, HandlerInfo *hi, int value);	/* aten_hooks_sensor.c; 1 = valid */
+int getMACWithColon(const char *in, char *out, size_t outsz);	/* aten_hooks_net.c */
+int getMACWithoutColon(const char *in, char *out, size_t outsz);	/* aten_hooks_net.c */
 
 #endif

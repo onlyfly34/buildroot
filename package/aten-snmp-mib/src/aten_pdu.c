@@ -227,9 +227,16 @@ out:
 	return ret;
 }
 
+void
+aten_api_missing(const char *name)
+{
+	LOG(LOG_ERR, "vendor symbol %s not found", name);
+}
+
 /* setConfigCacheStrAllowEmpty: "/empty" stores an empty string */
-static int
-set_config_str(const SubDesc *s, HandlerInfo *hi)
+#define set_config_str aten_set_config_str
+int
+aten_set_config_str(const SubDesc *s, HandlerInfo *hi)
 {
 	const char *v = hi->internal;
 
@@ -457,8 +464,9 @@ get_snmp_val(netsnmp_agent_request_info *ri, netsnmp_request_info *req, const Su
 	return 0;
 }
 
-static int
-get_bool_from_snmp(int v, vbool *b)
+#define get_bool_from_snmp aten_bool_from_snmp
+int
+aten_bool_from_snmp(int v, vbool *b)
 {
 	if (v == 2)
 		*b = 1;
