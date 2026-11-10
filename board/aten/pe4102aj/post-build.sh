@@ -33,6 +33,11 @@ EXCL=$VWORK/exclude.txt
 	sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$BOARD/vendor/vendor-exclude.txt"
 	# every busybox applet link (busybox itself is rebuilt)
 	(cd "$VROOT" && find . -type l -lname '*busybox' | sed 's#^\./#/#')
+	# net-snmp 5.8 (vendor, ATEN MIB compiled into libnetsnmpmibs) -> net-snmp from source +
+	# package/aten-snmp-mib dlmod.  Both stacks do not fit in the cramfs, so it is either/or.
+	if grep -q '^BR2_PACKAGE_NETSNMP=y' "${BR2_CONFIG:-/dev/null}"; then
+		printf '%s\n' /sbin/snmpd /bin/snmptrap '/lib/libnetsnmp*'
+	fi
 } > "$EXCL"
 
 # Buildroot skeleton/package files that conflict with the vendor init (vendor rcS owns boot).
@@ -97,6 +102,18 @@ mkdir -p /nv/data/dropbear
 exec /usr/sbin/dropbear -R "$@"
 EOF
 chmod 0755 sbin/dropbear
+# net-snmp from source: init.d/snmpd runs plain 'snmpd' from PATH, libtrap_api runs
+# 'snmptrap' (v1/v2c/v3 MD5+AES); /usr/bin and /usr/sbin are on PATH already.  Keep only
+# snmptrap of the clients (no MIB files are installed: OIDs are numeric).
+if [ -e usr/sbin/snmpd ]; then
+	# vendor copies left in an incremental target/ (the rsync exclude only stops new copies)
+	rm -f sbin/snmpd bin/snmptrap lib/libnetsnmp*
+	rm -f usr/sbin/snmptrapd usr/lib/libnetsnmptrapd.so*
+	for c in usr/bin/snmp* usr/bin/encode_keychange usr/bin/agentxtrap usr/bin/net-snmp-*; do
+		case ${c##*/} in snmptrap) ;; *) rm -f "$c" ;; esac
+	done
+	rm -rf usr/share/snmp
+fi
 # iptables 1.8 takes /run/xtables.lock; vendor has no /run tmpfs (cramfs is read-only)
 rm -rf run; ln -sfn var/run run
 

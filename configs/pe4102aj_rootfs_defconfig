@@ -108,7 +108,11 @@ BR2_PACKAGE_DROPBEAR_SMALL=y
 # BR2_PACKAGE_DROPBEAR_LASTLOG is not set
 # Kept as vendor blobs (see docs): net-snmp (ATEN MIB compiled into libnetsnmpmibs),
 # libmodbus 3.0.6 (3.1 struct layout break), libcgic (vendor-modified), dhcp6c, ntpclient.
-# BR2_PACKAGE_NETSNMP is not set
+BR2_PACKAGE_NETSNMP=y
+# BR2_PACKAGE_NETSNMP_ENABLE_MIBS is not set
+BR2_PACKAGE_NETSNMP_WITH_MIB_MODULES="ucd-snmp/dlmod"
+BR2_PACKAGE_NETSNMP_WITHOUT_MIB_MODULES="disman/event disman/schedule utilities host agentx ucd_snmp notification notification-log-mib target agent_mibs mibII/ipv6 mibII/at mibII/tcp mibII/udp mibII/icmp mibII/ip mibII/interfaces"
+BR2_PACKAGE_ATEN_SNMP_MIB=y
 # BR2_PACKAGE_LIBMODBUS is not set
 
 # ---- outputs: on-flash cramfs (mtd3/mtd5, <= 0x900000) + tar for qemu R2 tests

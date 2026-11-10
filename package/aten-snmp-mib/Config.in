@@ -1,0 +1,13 @@
+config BR2_PACKAGE_ATEN_SNMP_MIB
+	bool "aten-snmp-mib"
+	depends on BR2_PACKAGE_NETSNMP_SERVER
+	help
+	  ATEN PE-series PDU MIB (enterprise 21317) for net-snmp,
+	  loaded by snmpd as a dlmod. A reimplementation of the
+	  plugin compiled into the vendor libnetsnmpmibs: a
+	  data-driven get/set engine over the vendor ConfigCache /
+	  Model / Sensor / Meter APIs, which are called through
+	  dlopen() of the vendor libraries carried in the image.
+
+comment "aten-snmp-mib needs the net-snmp server"
+	depends on !BR2_PACKAGE_NETSNMP_SERVER
