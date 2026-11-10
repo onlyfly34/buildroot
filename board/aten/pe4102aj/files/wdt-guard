@@ -21,23 +21,44 @@ BOOT_DEADLINE=${WDT_BOOT_DEADLINE:-600}
 DISABLE=${WDT_DISABLE_FILE:-/nv/data/wdt_disable}
 SUPERVISORS=${WDT_SUPERVISORS:-"monitord burnIn_mgr"}
 
-say() { { echo "wdt-guard: $*" > /dev/kmsg; } 2>/dev/null || echo "wdt-guard: $*" >&2; }
+LOG=${WDT_LOG:-/nv/data/wdt-guard.log}
+DEBUG=${WDT_DEBUG_FILE:-/nv/data/wdt_debug}
+
+# Messages go to the kernel log and are appended to $LOG on /nv/data, which survives
+# the reset this guard exists to cause, so a reset can be explained afterwards.  Only
+# state transitions are logged (a few lines per boot); the file is capped at 16 KiB.
+say() {
+	MSG=$*
+	{ echo "wdt-guard: $MSG" > /dev/kmsg; } 2>/dev/null
+	[ -d "${LOG%/*}" ] || return 0
+	{
+		# shellcheck disable=SC2046  # word-split ls -ln on purpose: $5 = size
+		set -- $(ls -ln "$LOG")
+		[ "${5:-0}" -gt 16384 ] && mv -f "$LOG" "$LOG.old"
+		read -r up _ < /proc/uptime
+		echo "${up}s $MSG" >> "$LOG"
+	} 2>/dev/null
+}
 
 # A killed supervisor whose parent never wait()s stays a zombie with the same comm
 # (monitord is started by sysinit through system("monitord &")).  Only count live
-# processes: skip state Z (zombie) and X (dead) from /proc/<pid>/stat.
+# processes: skip state Z (zombie) and X (dead) from /proc/<pid>/stat.  MATCH records
+# what was seen (pid:state ...), for the debug log.
 supervisor_alive() {
+	MATCH=
+	alive=1
 	for p in /proc/[0-9]*; do
-		read -r c < "$p/comm" 2>/dev/null || continue
+		read -r c 2>/dev/null < "$p/comm" || continue
 		for s in $SUPERVISORS; do
 			[ "$c" = "$s" ] || continue
-			read -r st < "$p/stat" 2>/dev/null || continue
+			read -r st 2>/dev/null < "$p/stat" || continue
 			st=${st##*) }
-			case ${st%% *} in Z|X) continue ;; esac
-			return 0
+			st=${st%% *}
+			MATCH="$MATCH ${p#/proc/}:$c:$st"
+			case $st in Z|X) ;; *) alive=0 ;; esac
 		done
 	done
-	return 1
+	return $alive
 }
 
 [ -c "$DEV" ] || [ -n "$WDT_DEV" ] || exit 0
@@ -58,10 +79,10 @@ say "armed $DEV (timeout ${TIMEOUT:-?}s, boot deadline ${BOOT_DEADLINE}s, kick e
 # a firmware update ends the same way (storaged -> reboot.sh -> reboot).  On TERM keep
 # kicking unconditionally until the final SIGKILL, so a graceful stop can never turn
 # into a watchdog reset in the middle of a sync or flash write.
-# HUP and INT are ignored: init runs rcS as a session leader on the console, so when rcS
-# exits, the kernel sends SIGHUP to its process group, which includes this guard (and a
-# ^C on the console during rcS sends SIGINT).  Treating those as "shutdown" left the
-# guard kicking unconditionally forever (found on hardware: no "supervisor gone").
+# HUP and INT are ignored rather than treated as shutdown: this guard shares rcS's
+# session and process group on the console (a hangup or a console ^C must not switch it
+# into unconditional kicking).  rcS also starts it with stdio on /dev/null so it never
+# writes to, or blocks on, the console.
 shutdown=0
 trap '' HUP INT
 trap 'shutdown=1; say "stop requested, kicking until reboot"' TERM
@@ -81,6 +102,8 @@ while :; do
 		say "no supervisor after ${BOOT_DEADLINE}s, stop kicking: SoC reset follows"
 		break
 	fi
+	# touch /nv/data/wdt_debug to log every iteration (what matched, and the kick)
+	[ -e "$DEBUG" ] && say "t=${t}s seen=$seen shutdown=$shutdown match=[${MATCH# }] kick"
 	printf 'k' >&3
 	sleep "$INTERVAL"
 	t=$((t + INTERVAL))

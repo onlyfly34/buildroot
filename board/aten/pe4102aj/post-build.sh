@@ -123,8 +123,8 @@ fi
 # before monitord is up, or monitord itself dying.
 install -D -m 0755 "$BOARD/files/wdt-guard" sbin/wdt-guard
 if ! grep -q 'wdt-guard' etc/init.d/rcS; then
-	sed -i '/^mount -a$/a /sbin/wdt-guard &' etc/init.d/rcS
-	grep -q '^/sbin/wdt-guard &$' etc/init.d/rcS || { echo "rcS: 'mount -a' anchor not found" >&2; exit 1; }
+	sed -i '/^mount -a$/a /sbin/wdt-guard </dev/null >/dev/null 2>\&1 \&' etc/init.d/rcS
+	grep -q '^/sbin/wdt-guard </dev/null >/dev/null 2>&1 &$' etc/init.d/rcS || { echo "rcS: 'mount -a' anchor not found" >&2; exit 1; }
 fi
 
 # ---------------------------------------------------------------- size: drop what nothing uses
