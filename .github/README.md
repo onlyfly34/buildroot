@@ -1,0 +1,139 @@
+# ATEN PE4102AJ / PE4102G — Buildroot hybrid rootfs
+
+A [Buildroot](https://buildroot.org) **2026.02.3 LTS** tree that rebuilds the root filesystem of the
+ATEN **PE4102AJ / PE4102G eco PDU** (Nuvoton NUC977, ARM926EJ-S, 64 MiB DRAM, 32 MiB SPI-NOR).
+
+The vendor firmware ships an end-of-life userland: BusyBox 1.18.5 from 2011, OpenSSL 1.1.1w, zlib
+1.2.8, lighttpd 1.4.71, and others. This tree rebuilds the open-source parts from current sources and
+keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
+
+| Layer | Content |
+|---|---|
+| Built from source | uClibc-ng 1.0.57, BusyBox 1.37, **OpenSSL 3.6**, lighttpd 1.4.82, dropbear 2026.91, dnsmasq 2.92, wpa_supplicant 2.11 (wired 802.1X), iptables 1.8.11, curl 8.20, libxml2 2.15, cJSON, PCRE, fcgi, freeradius-client |
+| Vendor blobs | The closed ATEN daemons, libraries and CGIs (configd, outlet/sensor/event managers, restful.fcgi, …). They are **extracted at build time from the official firmware you supply** and are never stored in this repository |
+| Top layer | "Allowed Origins" CORS feature: admin allow-list with single-label wildcards, and a `/cors-api/` REST proxy |
+
+## Branches
+
+| Branch | Content |
+|---|---|
+| `pe4102aj-2026.02` (default) | All PE4102AJ work, as commits on top of the upstream tag `2026.02.3` |
+| `main` | Upstream Buildroot `2026.02.3`, untouched |
+
+Everything PE4102AJ-specific is in **new files** (`board/aten/pe4102aj/`, `configs/pe4102aj_rootfs_defconfig`,
+`package/openssl11-compat/`, this README). The only edit to an upstream file is one `source` line in
+`package/Config.in`, so moving to a newer Buildroot is a plain rebase (see
+[Upgrading Buildroot](#upgrading-buildroot)).
+
+## Status (hardware-validated 2026-11-10)
+
+| Check | Result |
+|---|---|
+| Unattended full boot of the vendor init on **Linux 5.10** and **Linux 6.18** | ✅ both |
+| All vendor blobs load on uClibc-ng (no `undefined symbol` / `cannot load`) | ✅ |
+| Daemon stack up and stable; `/nv/*` and `/factory` jffs2 mounted rw | ✅ |
+| Web 80/443, login, REST API with token, outlet on/off | ✅ |
+| CORS allow-list (exact origin plus `Vary`, others denied, preflight) | ✅ |
+| SSH: per-IP lockout shared with the web UI, "login failed" events, per-device host key | ✅ |
+| cramfs fits the 0x900000 rootfs partition | ✅ 9,179,136 B |
+| SoC watchdog guard (`wdt-guard`) | built, hardware test pending |
+| Flash install through the vendor OTA path | pending |
+
+## Building
+
+```sh
+git clone -b pe4102aj-2026.02 https://github.com/onlyfly34/ATEN-PE4102AJ-buildroot.git
+cd ATEN-PE4102AJ-buildroot
+
+# the official ATEN OTA image the vendor blobs are extracted from (not redistributed here)
+mkdir -p ~/pe4102/vendor-fw
+cp PE4102G_1.0.069.bin ~/pe4102/vendor-fw/        # or: export PE4102_VENDOR_FW=/path/to/fw.bin
+
+make pe4102aj_rootfs_defconfig
+make
+```
+
+Output: `output/images/rootfs.cramfs` (for mtd3/mtd5) and `rootfs.tar`.
+Host requirements: the usual Buildroot dependencies, plus `python3` and util-linux `fsck.cramfs`.
+Under WSL, remove the Windows entries from `PATH` before building: Buildroot rejects `PATH` entries
+that contain spaces.
+
+The kernel is **not** built here. Use the PE4102AJ 5.10 or 6.18 kernel trees. The rootfs needs these
+from the kernel: `CONFIG_COMPAT_32BIT_TIME`, `DEVTMPFS` + `DEVTMPFS_MOUNT`, `/dev/etimer0-3`, GPIO sysfs,
+UART6 and AF_ALG. If the kernel provides `/dev/watchdog`, `wdt-guard` arms it.
+
+## How it works
+
+- **libc ABI.** The vendor blobs were built for uClibc-0.9.33.2 with a **32-bit `time_t`**. When the
+  kernel headers are 5.1 or newer, Buildroot enables `UCLIBC_USE_TIME64`, which silently breaks every
+  blob (vendor lighttpd and burnIn_mgr segfault). `board/aten/pe4102aj/uclibc-abi.fragment` turns it
+  off. Post-build links the 0.9.33 sonames (`libc.so.0`, `libpthread.so.0`, …) to uClibc-ng.
+- **OpenSSL 1.1 shim.** `package/openssl11-compat` provides `libcrypto.so.1.1` and `libssl.so.1.1`
+  backed by OpenSSL 3. No OpenSSL 1.1 code ships.
+- **Vendor integration patches.** `board/aten/pe4102aj/patches/` holds:
+  - dropbear: the four ATEN hooks (per-IP lockout through `liblogin_fail_api`, event log through
+    `libevent_api`), loaded with `dlopen()`
+  - lighttpd: exports the `CUSTOM_AUTHORIZATION`/`CUSTOM_ORIGIN` headers that the closed
+    `restful.fcgi` expects
+- **post-build.sh** runs these steps in order:
+  1. extracts the vendor rootfs from the OTA image
+  2. overlays the blobs, minus everything rebuilt from source
+  3. adds compatibility links
+  4. hardens the vendor `rcS` (exported `PATH`, tmpfs on `/dev/shm`, `wdt-guard`)
+  5. installs per-device SSH host keys under `/nv/data`
+  6. applies the CORS layer
+  7. runs the build gates
+
+## Build-time gates
+
+| Gate | Where | Fails the build when |
+|---|---|---|
+| A7 | `post-build.sh` | a `NEEDED` library or ELF interpreter does not resolve inside the image |
+| A3 | `post-image.sh` | `rootfs.cramfs` > 0x900000 |
+| R2 | `board/aten/pe4102aj/test/r2-libc-sweep.sh` | a closed executable crashes or fails to load on the new libc, compared with the vendor libc under qemu-arm (CI, no board) |
+
+## Installing
+
+The image is a standard cramfs for the rootfs partitions: mtd3 is bank A and mtd5 is bank B. The
+vendor firmware is dual-bank, with `bootsel` 1 = mtd2/mtd3, 2 = mtd4/mtd5, 3 = factory. For RAM
+testing, boot it as `root=/dev/ram0` through U-Boot TFTP. For an OTA package accepted by the stock web
+upgrade page, use the reversed ATEN OTA codec (`encode_ota.py build` / `build_kernel`) from the
+companion `pe4102aj-hack` project. It always writes the **inactive** bank, so the running bank stays as a
+fallback.
+
+> ⚠️ **Never run `mtp_tool gen` or `mtp_tool enc`** on the device. They irreversibly program the
+> SoC OTP key.
+
+## Known issues / residual risks
+
+- **net-snmp is still the vendor 5.8 stack.** The ATEN PDU MIB (enterprise 21317, ATEN-PE-CFG plus a
+  newer `.1.3.2.3` module) is compiled into the vendor `libnetsnmpmibs`. A reimplementation on
+  net-snmp 5.9.4 is in progress.
+- Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
+  dhcp6c and ntpclient.
+- The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.
+- Inherited from the vendor:
+  - the SSH service account `sshadmin` has a default password hash hardcoded in `sysinit` (change it
+    in the web UI, User → SSH)
+  - the bundled `/etc/server.pem` is shared by every unit and its certificate has expired
+  - the serial console has a password-less root shell
+
+## Upgrading Buildroot
+
+```sh
+git fetch https://gitlab.com/buildroot.org/buildroot.git --tags
+git rebase --onto <new-tag> 2026.02.3 pe4102aj-2026.02
+make pe4102aj_rootfs_defconfig && make          # the A7/A3 gates must pass
+board/aten/pe4102aj/test/r2-libc-sweep.sh …     # the libc ABI gate
+```
+
+Watch for upstream package bumps that change sonames or ABIs: libxml2 already moved from `.so.2` to
+`.so.16`. Also check that `uclibc.mk` still lets the fragment keep TIME64 off. See
+`board/aten/pe4102aj/readme.txt` for details.
+
+## License
+
+Buildroot and the packages it builds keep their own licenses (GPL-2.0+ for Buildroot itself; run
+`make legal-info` for the full manifest). The files under `board/aten/pe4102aj/` and
+`package/openssl11-compat/` are released under the same terms as Buildroot. The ATEN firmware and the
+closed daemons extracted from it are ATEN's property and are not distributed here.
