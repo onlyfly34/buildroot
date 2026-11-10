@@ -34,13 +34,30 @@ supervisor_alive() {
 }
 
 [ -c "$DEV" ] || [ -n "$WDT_DEV" ] || exit 0
+
+# No SETTIMEOUT ioctl from sh: rely on the driver default (nuc970_wdt: 9 s, hardware
+# max ~8.03 s).  Refuse to arm when the timeout leaves less than 2 kick periods of
+# margin; opening a nowayout device we cannot feed in time would boot-loop.
+TIMEOUT=$(cat "${WDT_SYSFS:-/sys/class/watchdog/watchdog0}/timeout" 2>/dev/null)
+case $TIMEOUT in ''|*[!0-9]*) TIMEOUT= ;; esac
+if [ -n "$TIMEOUT" ] && [ "$TIMEOUT" -le $((INTERVAL * 2)) ]; then
+	say "timeout ${TIMEOUT}s too short for ${INTERVAL}s kicks, NOT arming"
+	exit 0
+fi
 exec 3> "$DEV" || exit 0
-say "armed $DEV (boot deadline ${BOOT_DEADLINE}s, kick every ${INTERVAL}s)"
+say "armed $DEV (timeout ${TIMEOUT:-?}s, boot deadline ${BOOT_DEADLINE}s, kick every ${INTERVAL}s)"
+
+# Shutdown: busybox init sends SIGTERM to everything, then SIGKILL, then reboot()s;
+# a firmware update ends the same way (storaged -> reboot.sh -> reboot).  On TERM/INT/
+# HUP keep kicking unconditionally until the final SIGKILL, so a graceful stop can never
+# turn into a watchdog reset in the middle of a sync or flash write.
+shutdown=0
+trap 'shutdown=1; say "stop requested, kicking until reboot"' TERM INT HUP
 
 t=0
 seen=0
 while :; do
-	if [ -e "$DISABLE" ]; then
+	if [ "$shutdown" = 1 ] || [ -e "$DISABLE" ]; then
 		:
 	elif supervisor_alive; then
 		[ "$seen" = 1 ] || say "supervisor up after ${t}s"
@@ -57,5 +74,8 @@ while :; do
 	t=$((t + INTERVAL))
 done
 # keep the device open without kicking (a close without the magic char does not stop
-# a nowayout watchdog anyway)
-while :; do sleep 3600; done
+# a nowayout watchdog anyway), unless a graceful reboot started meanwhile
+while :; do
+	[ "$shutdown" = 1 ] && printf 'k' >&3
+	sleep 1
+done
