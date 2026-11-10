@@ -55,11 +55,16 @@ exec 3> "$DEV" || exit 0
 say "armed $DEV (timeout ${TIMEOUT:-?}s, boot deadline ${BOOT_DEADLINE}s, kick every ${INTERVAL}s)"
 
 # Shutdown: busybox init sends SIGTERM to everything, then SIGKILL, then reboot()s;
-# a firmware update ends the same way (storaged -> reboot.sh -> reboot).  On TERM/INT/
-# HUP keep kicking unconditionally until the final SIGKILL, so a graceful stop can never
-# turn into a watchdog reset in the middle of a sync or flash write.
+# a firmware update ends the same way (storaged -> reboot.sh -> reboot).  On TERM keep
+# kicking unconditionally until the final SIGKILL, so a graceful stop can never turn
+# into a watchdog reset in the middle of a sync or flash write.
+# HUP and INT are ignored: init runs rcS as a session leader on the console, so when rcS
+# exits, the kernel sends SIGHUP to its process group, which includes this guard (and a
+# ^C on the console during rcS sends SIGINT).  Treating those as "shutdown" left the
+# guard kicking unconditionally forever (found on hardware: no "supervisor gone").
 shutdown=0
-trap 'shutdown=1; say "stop requested, kicking until reboot"' TERM INT HUP
+trap '' HUP INT
+trap 'shutdown=1; say "stop requested, kicking until reboot"' TERM
 
 t=0
 seen=0
