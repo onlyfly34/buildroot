@@ -23,11 +23,18 @@ SUPERVISORS=${WDT_SUPERVISORS:-"monitord burnIn_mgr"}
 
 say() { { echo "wdt-guard: $*" > /dev/kmsg; } 2>/dev/null || echo "wdt-guard: $*" >&2; }
 
+# A killed supervisor whose parent never wait()s stays a zombie with the same comm
+# (monitord is started by sysinit through system("monitord &")).  Only count live
+# processes: skip state Z (zombie) and X (dead) from /proc/<pid>/stat.
 supervisor_alive() {
 	for p in /proc/[0-9]*; do
 		read -r c < "$p/comm" 2>/dev/null || continue
 		for s in $SUPERVISORS; do
-			[ "$c" = "$s" ] && return 0
+			[ "$c" = "$s" ] || continue
+			read -r st < "$p/stat" 2>/dev/null || continue
+			st=${st##*) }
+			case ${st%% *} in Z|X) continue ;; esac
+			return 0
 		done
 	done
 	return 1
