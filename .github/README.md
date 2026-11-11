@@ -112,7 +112,9 @@ fallback.
   `libnetsnmpmibs`, checked against the vendor snmpd column by column under qemu and on hardware.
   There was no live vendor baseline for SET on hardware; SET behaviour follows the disassembly.
   SNMP stays locked (authorizationError) until the factory SNMP password/community is changed, as on
-  the vendor firmware.
+  the vendor firmware. One deliberate difference: the vendor agent always reported `subnetMask` as
+  0.0.0.0, because it validates IpAddress values with a host-address check that rejects every netmask;
+  the reimplementation returns the real mask.
 - Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
   dhcp6c and ntpclient.
 - The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.

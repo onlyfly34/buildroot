@@ -130,6 +130,24 @@ validate(const SubDesc *s, const HandlerInfo *hi)
 	return 0;
 }
 
+/*
+ * The vendor IPv4_isValidIP() is a host-address check: it rejects every netmask
+ * (255.x.x.x), so on the vendor firmware subnetMask always reads 0.0.0.0.  Let a
+ * contiguous, non-zero mask through instead.
+ */
+static int
+is_netmask(const char *s)
+{
+	struct in_addr in;
+	uint32_t m, inv;
+
+	if (!inet_aton(s, &in))
+		return 0;
+	m = ntohl(in.s_addr);
+	inv = ~m;
+	return m && !(inv & (inv + 1));
+}
+
 static int
 is_sentinel(int v)
 {
@@ -430,7 +448,7 @@ get_snmp_val(netsnmp_agent_request_info *ri, netsnmp_request_info *req, const Su
 			buf[sizeof(buf) - 1] = 0;
 		}
 		if (s->asn == AT_IPADDR) {
-			if (!avail || !p_IPv4_isValidIP(buf)) {
+			if (!avail || (!p_IPv4_isValidIP(buf) && !is_netmask(buf))) {
 				if (avail)
 					LOG(LOG_WARNING, "invalid IPv4 address \"%s\"", buf);
 				strcpy(buf, "0.0.0.0");

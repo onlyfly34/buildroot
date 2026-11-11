@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-ATEN_SNMP_MIB_VERSION = 0.2
+ATEN_SNMP_MIB_VERSION = 0.3
 ATEN_SNMP_MIB_SITE = $(ATEN_SNMP_MIB_PKGDIR)/src
 ATEN_SNMP_MIB_SITE_METHOD = local
 ATEN_SNMP_MIB_LICENSE = GPL-2.0+
