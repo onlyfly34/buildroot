@@ -99,3 +99,10 @@ CONFIG_LFS=y
 # bring-up/HIL: read SoC registers (RTC/LXT, WDT) without a debugger; needs kernel /dev/mem.
 # Drop for a production image (raw physical-memory access, root only).
 CONFIG_DEVMEM=y
+# busybox is exec()ed for every vendor system()/popen() and every rcS/init.d step. The global
+# BR2_PIC_PIE + BR2_RELRO_FULL made it a PIE with BIND_NOW (800 relocations, every PLT slot
+# resolved at each exec, vs 295 lazy ones in the vendor non-PIE busybox): fork+exec of
+# /bin/true was ~24% slower than the vendor rootfs on the same kernel. The wrapper skips -pie
+# when it sees -fno-pie/-no-pie, and a later -z lazy overrides its -z now.
+CONFIG_EXTRA_CFLAGS="-fno-pie"
+CONFIG_EXTRA_LDFLAGS="-no-pie -Wl,-z,lazy"
