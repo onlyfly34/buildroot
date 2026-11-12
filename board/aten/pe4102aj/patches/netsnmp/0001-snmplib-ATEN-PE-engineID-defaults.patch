@@ -1,0 +1,38 @@
+From: Sky Huang <onlyfly34@gmail.com>
+Subject: [PATCH] snmplib: ATEN PE engineID defaults (format 3, enterprise 21317)
+
+The vendor PE firmware's net-snmp builds its local engineID as RFC 3411
+format 3 from the MAC of engineIDNic (gen_snmpd_conf writes
+"engineIDNic eth0", nothing else) under enterprise 21317:
+80 00 53 45 03 <MAC>. It is stable across reboots, and snmptrap -v 3
+(libtrap_api passes no -e) sends traps with the same engineID.
+
+Upstream defaults to a random format-128 engineID under 8072. The
+persistent directory is on tmpfs, so that engineID changed on every boot
+and on every snmptrap run, which breaks managers and trap receivers that
+bind the engineID. NETSNMP_ENTERPRISE_OID is used only here.
+
+Signed-off-by: Sky Huang <onlyfly34@gmail.com>
+---
+--- a/snmplib/snmpv3.c
++++ b/snmplib/snmpv3.c
+@@ -86,7 +86,9 @@
+ #include <net-snmp/net-snmp-features.h>
+ 
+ static u_long   engineBoots = 1;
+-static unsigned int engineIDType = ENGINEID_TYPE_NETSNMP_RND;
++/* ATEN PE firmware: the local engineID is RFC 3411 format 3 (MAC of engineIDNic, default
++ * eth0) under the ATEN enterprise, so it is stable across reboots: 80 00 53 45 03 <MAC> */
++static unsigned int engineIDType = ENGINEID_TYPE_MACADDR;
+ static unsigned char *engineID = NULL;
+ static size_t   engineIDLength = 0;
+ static unsigned char *engineIDNic = NULL;
+@@ -453,7 +455,7 @@
+ int
+ setup_engineID(u_char ** eidp, const char *text)
+ {
+-    int             enterpriseid = htonl(NETSNMP_ENTERPRISE_OID),
++    int             enterpriseid = htonl(21317),	/* ATEN */
+         netsnmpoid = htonl(NETSNMP_OID),
+         localsetup = (eidp) ? 0 : 1;
+ 
