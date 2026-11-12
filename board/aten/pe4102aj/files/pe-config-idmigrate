@@ -1,0 +1,61 @@
+#!/bin/sh
+# Boot-time migration of saved settings to the renumbered config ids.
+#
+# The build gives the vendor defconfig.xml's copy-paste duplicate ids unique values
+# (vendor/fix-config-ids.py). Settings saved by older firmware still use the old ids, and
+# sysinit merges the saved file into the defaults by id. Without this step the renamed nodes
+# would fall back to their defaults after an upgrade. Rename the ids in the saved files by
+# element path, so every node keeps its own saved value.
+#
+# Runs from rcS after init_task has mounted /nv and before sysinit reads it. A file is only
+# rewritten when it has an old id and its .sum (the cksum value used by the vendor
+# back_up_tool.sh) is valid or missing; the .sum is then recomputed. Idempotent. The physical
+# reset button still restores the defaults through sysinit as before.
+MAP=/etc/conf/config-id-migrate.map
+[ -r "$MAP" ] || exit 0
+
+migrate() {
+	f=$1
+	[ -f "$f" ] || return 0
+	if [ -f "$f.sum" ] && [ "$(cksum "$f" | awk '{print $1}')" != "$(cat "$f.sum")" ]; then
+		echo "pe-config-idmigrate: $f: bad checksum, left for the vendor recovery"
+		return 0
+	fi
+	awk -v MAP="$MAP" '
+	BEGIN {
+		while ((getline l < MAP) > 0) {
+			split(l, a, " ")
+			oldid[a[1]] = a[2]; newid[a[1]] = a[3]
+		}
+	}
+	{
+		rest = $0; out = ""
+		while (match(rest, /<[^>]*>/)) {
+			pre = substr(rest, 1, RSTART - 1)
+			tag = substr(rest, RSTART, RLENGTH)
+			rest = substr(rest, RSTART + RLENGTH)
+			if (tag ~ /^<[?!]/) { out = out pre tag; continue }
+			if (tag ~ /^<\//) { d--; out = out pre tag; continue }
+			name = tag; sub(/^</, "", name); sub(/[ \/>].*$/, "", name)
+			p = ""
+			for (i = 1; i <= d; i++) p = p stk[i] "/"
+			p = p name
+			if ((p in oldid) && index(tag, " id=\"" oldid[p] "\"")) {
+				sub(" id=\"" oldid[p] "\"", " id=\"" newid[p] "\"", tag)
+				n++
+			}
+			if (tag !~ /\/>$/) stk[++d] = name
+			out = out pre tag
+		}
+		print out rest
+	}
+	END { exit n ? 0 : 1 }' "$f" > "$f.idmigrate" || { rm -f "$f.idmigrate"; return 0; }
+	mv "$f.idmigrate" "$f"
+	cksum "$f" | awk '{print $1}' > "$f.sum"
+	sync
+	echo "pe-config-idmigrate: $f: config ids migrated"
+}
+
+migrate /nv/config/actconfig.xml
+migrate /nv/config2/actconfig.xml
+exit 0

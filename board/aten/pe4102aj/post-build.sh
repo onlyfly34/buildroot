@@ -163,7 +163,14 @@ mkdir -p dev proc sys tmp var factory lib/modules account.def \
 
 # ---------------------------------------------------------------- vendor schema fix
 # unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore)
-python3 "$BOARD/vendor/fix-config-ids.py" "$TARGET/etc/conf/defconfig.xml"
+python3 "$BOARD/vendor/fix-config-ids.py" "$TARGET/etc/conf/defconfig.xml" \
+	--map "$TARGET/etc/conf/config-id-migrate.map"
+# settings saved under the old ids keep their values: migrate /nv before sysinit merges it
+install -D -m 0755 "$BOARD/files/pe-config-idmigrate" "$TARGET/sbin/pe-config-idmigrate"
+if ! grep -q 'pe-config-idmigrate' "$TARGET/etc/init.d/rcS"; then
+	sed -i 's#^init_task$#&\n/sbin/pe-config-idmigrate#' "$TARGET/etc/init.d/rcS"
+	grep -q '^/sbin/pe-config-idmigrate$' "$TARGET/etc/init.d/rcS" || { echo "rcS: 'init_task' anchor not found" >&2; exit 1; }
+fi
 
 # ---------------------------------------------------------------- 4. CORS layer (last)
 sh "$BOARD/cors/apply-cors.sh" "$TARGET"

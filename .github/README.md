@@ -121,8 +121,10 @@ fallback.
   sensor40/41/53 thresholds, `slaacEn2`). The id is the merge key when saved settings are restored at
   boot and when a config backup is restored, so a saved value could land on the wrong twin. The build
   renumbers the later twins (`board/aten/pe4102aj/vendor/fix-config-ids.py`); the daemons address
-  settings by key and index, never by id. One consequence: a value saved for one of those ten fields
-  under the old id goes back to its default once.
+  settings by key and index, never by id. Settings saved by older firmware keep their values:
+  `/sbin/pe-config-idmigrate` renames the old ids in `/nv/config{,2}/actconfig.xml` (and updates
+  the `.sum`) at boot, before `sysinit` merges them. A config backup made by older firmware still
+  restores; for those ten fields the device keeps its current values.
 - Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
   dhcp6c and ntpclient.
 - The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.
