@@ -115,6 +115,14 @@ fallback.
   the vendor firmware. One deliberate difference: the vendor agent always reported `subnetMask` as
   0.0.0.0, because it validates IpAddress values with a host-address check that rejects every netmask;
   the reimplementation returns the real mask.
+  The SNMPv3 engineID matches the vendor byte for byte: `80 00 53 45 03` + the eth0 MAC, stable across
+  reboots and the same for `snmptrap -v 3` traps.
+- The vendor `defconfig.xml` reuses ten config ids through copy-paste typos (dryContact52/53/57,
+  sensor40/41/53 thresholds, `slaacEn2`). The id is the merge key when saved settings are restored at
+  boot and when a config backup is restored, so a saved value could land on the wrong twin. The build
+  renumbers the later twins (`board/aten/pe4102aj/vendor/fix-config-ids.py`); the daemons address
+  settings by key and index, never by id. One consequence: a value saved for one of those ten fields
+  under the old id goes back to its default once.
 - Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
   dhcp6c and ntpclient.
 - The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.

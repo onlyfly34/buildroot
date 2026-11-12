@@ -161,6 +161,10 @@ rm -f usr/bin/pcretest usr/bin/pcregrep usr/bin/pcre2test usr/bin/pcre2grep \
 mkdir -p dev proc sys tmp var factory lib/modules account.def \
          nv/config nv/config2 nv/data nv/data2 nv/event nv/event2
 
+# ---------------------------------------------------------------- vendor schema fix
+# unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore)
+python3 "$BOARD/vendor/fix-config-ids.py" "$TARGET/etc/conf/defconfig.xml"
+
 # ---------------------------------------------------------------- 4. CORS layer (last)
 sh "$BOARD/cors/apply-cors.sh" "$TARGET"
 
