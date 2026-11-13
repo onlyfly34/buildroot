@@ -166,6 +166,7 @@ mkdir -p dev proc sys tmp var factory lib/modules account.def \
 python3 "$BOARD/vendor/fix-config-ids.py" "$TARGET/etc/conf/defconfig.xml" \
 	--map "$TARGET/etc/conf/config-id-migrate.map"
 # settings saved under the old ids keep their values: migrate /nv before sysinit merges it
+[ -x "$TARGET/usr/sbin/pe-config-idmap" ] || { echo "pe-config-idmap missing: enable BR2_PACKAGE_PE_CONFIG_IDMIGRATE" >&2; exit 1; }
 install -D -m 0755 "$BOARD/files/pe-config-idmigrate" "$TARGET/sbin/pe-config-idmigrate"
 if ! grep -q 'pe-config-idmigrate' "$TARGET/etc/init.d/rcS"; then
 	sed -i 's#^init_task$#&\n/sbin/pe-config-idmigrate#' "$TARGET/etc/init.d/rcS"

@@ -1,0 +1,7 @@
+config BR2_PACKAGE_PE_CONFIG_IDMIGRATE
+	bool "pe-config-idmigrate"
+	help
+	  ATEN PE-series PDU: renames config ids in the saved
+	  actconfig.xml by element path (pe-config-idmap), so settings
+	  saved by older firmware survive the renumbering of the vendor
+	  defconfig.xml duplicate ids.
