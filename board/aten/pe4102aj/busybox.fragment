@@ -48,6 +48,8 @@ CONFIG_SYSLOGD=y
 CONFIG_FEATURE_ROTATE_LOGFILE=y
 CONFIG_KLOGD=y
 CONFIG_FEATURE_KLOGD_KLOGCTL=y
+# not in the vendor busybox; used by /sbin/pe-config-idmigrate to log to syslog
+CONFIG_LOGGER=y
 # network tools used by networkd / libnetwork_api / libifnet / burnIn_mgr / outlet_ctrl_mgr
 CONFIG_IFCONFIG=y
 CONFIG_FEATURE_IFCONFIG_HW=y
