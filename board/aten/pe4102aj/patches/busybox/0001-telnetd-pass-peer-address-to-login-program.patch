@@ -1,0 +1,50 @@
+From: Sky Huang <onlyfly34@gmail.com>
+Subject: [PATCH] telnetd: pass the peer address to the login program (ATEN)
+
+The vendor busybox 1.18.5 telnetd runs the -l program as
+"<prog> <peer address>", e.g. "telsh ::ffff:192.168.1.10". The closed ATEN
+telsh calls strncmp(argv[1], "::ffff:", 7) without a NULL check and uses
+the address for session and login-failure lockout, so it crashes when
+started without it.
+
+Signed-off-by: Sky Huang <onlyfly34@gmail.com>
+---
+--- a/networking/telnetd.c
++++ b/networking/telnetd.c
+@@ -432,7 +432,8 @@
+ #if !ENABLE_FEATURE_TELNETD_STANDALONE
+ 	enum { sock = 0 };
+ #endif
+-	const char *login_argv[2];
++	const char *login_argv[3];
++	char *peer = NULL;
+ 	struct termios termbuf;
+ 	int fd, pid;
+ 	char tty_name[GETPTY_BUFSIZE];
+@@ -530,6 +531,16 @@
+ 		free(hostname);
+ 	}
+ 
++	/* ATEN: the vendor telnetd passes the peer address (v4-mapped when
++	 * listening on ::) as argv[1]; telsh dereferences it unconditionally. */
++	{
++		len_and_sockaddr *plsa = get_peer_lsa(sock);
++		if (plsa) {
++			peer = xmalloc_sockaddr2dotted_noport(&plsa->u.sa);
++			free(plsa);
++		}
++	}
++
+ 	/* Make new session and process group */
+ 	setsid();
+ 
+@@ -562,7 +573,8 @@
+ 
+ 	/* Exec shell / login / whatever */
+ 	login_argv[0] = G.loginpath;
+-	login_argv[1] = NULL;
++	login_argv[1] = peer ? peer : "";
++	login_argv[2] = NULL;
+ 	/* exec busybox applet (if PREFER_APPLETS=y), if that fails,
+ 	 * exec external program.
+ 	 * NB: sock is either 0 or has CLOEXEC set on it.
