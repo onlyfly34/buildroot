@@ -11,43 +11,57 @@
 # rewritten when it has an old id and its .sum (the cksum value used by the vendor
 # back_up_tool.sh) is valid or missing; the .sum is then recomputed. Idempotent. The physical
 # reset button still restores the defaults through sysinit as before.
+#
+# Every old id is shared with a twin that keeps it, so a file that still needs migrating has
+# at least one old id twice. That grep check takes well under a second; the full XML walk
+# in busybox awk takes tens of seconds on the ARM926 and only runs when the check hits.
 MAP=/etc/conf/config-id-migrate.map
 [ -r "$MAP" ] || exit 0
+PATS=$(awk '{ printf " -e id=\"%s\"", $2 }' "$MAP")
 
 migrate() {
 	f=$1
 	[ -f "$f" ] || return 0
+	# shellcheck disable=SC2086 # PATS is a list of -e options without spaces inside
+	grep -F $PATS "$f" | awk 'match($0, / id="[0-9]+"/) { if (++c[substr($0, RSTART, RLENGTH)] > 1) f = 1 }
+		END { exit !f }' || return 0
 	if [ -f "$f.sum" ] && [ "$(cksum "$f" | awk '{print $1}')" != "$(cat "$f.sum")" ]; then
 		echo "pe-config-idmigrate: $f: bad checksum, left for the vendor recovery"
 		return 0
 	fi
+	# One record per tag (RS is set after the map is read, getline uses it too); pth[d] is
+	# the element path at depth d.
 	awk -v MAP="$MAP" '
 	BEGIN {
 		while ((getline l < MAP) > 0) {
 			split(l, a, " ")
 			oldid[a[1]] = a[2]; newid[a[1]] = a[3]
 		}
+		RS = ">"
 	}
 	{
-		rest = $0; out = ""
-		while (match(rest, /<[^>]*>/)) {
-			pre = substr(rest, 1, RSTART - 1)
-			tag = substr(rest, RSTART, RLENGTH)
-			rest = substr(rest, RSTART + RLENGTH)
-			if (tag ~ /^<[?!]/) { out = out pre tag; continue }
-			if (tag ~ /^<\//) { d--; out = out pre tag; continue }
-			name = tag; sub(/^</, "", name); sub(/[ \/>].*$/, "", name)
-			p = ""
-			for (i = 1; i <= d; i++) p = p stk[i] "/"
-			p = p name
-			if ((p in oldid) && index(tag, " id=\"" oldid[p] "\"")) {
-				sub(" id=\"" oldid[p] "\"", " id=\"" newid[p] "\"", tag)
-				n++
+		out = $0
+		i = index(out, "<")
+		if (i) {
+			c = substr(out, i + 1, 1)
+			if (c == "/") d--
+			else if (c != "?" && c != "!") {
+				name = substr(out, i + 1)
+				j = index(name, " "); if (j) name = substr(name, 1, j - 1)
+				j = index(name, "/"); if (j) name = substr(name, 1, j - 1)
+				p = d ? pth[d] "/" name : name
+				if (p in oldid) {
+					o = " id=\"" oldid[p] "\""
+					j = index(out, o)
+					if (j) {
+						out = substr(out, 1, j - 1) " id=\"" newid[p] "\"" substr(out, j + length(o))
+						n++
+					}
+				}
+				if (substr(out, length(out), 1) != "/") pth[++d] = p
 			}
-			if (tag !~ /\/>$/) stk[++d] = name
-			out = out pre tag
 		}
-		print out rest
+		printf "%s%s", (NR > 1 ? ">" : ""), out
 	}
 	END { exit n ? 0 : 1 }' "$f" > "$f.idmigrate" || { rm -f "$f.idmigrate"; return 0; }
 	mv "$f.idmigrate" "$f"
