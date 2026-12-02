@@ -1,0 +1,50 @@
+ATEN PE8108 PDU (PE8208_NUC977 firmware family) — hybrid rootfs
+=================================================================
+
+Target: Nuvoton NUC970/NUC977 (ARM926EJ-S), 32 MiB SPI-NOR, read-only cramfs root
+(mtd3 bank A / mtd5 bank B, <= 0x900000 bytes). The flash layout is the same as PE4102.
+
+This is the PE4102AJ hybrid rootfs (see board/aten/pe4102aj/readme.txt) built from the
+PE8108 vendor firmware:
+  1. open-source userland rebuilt from source by Buildroot;
+  2. the closed ATEN daemons, libraries and CGIs, extracted at build time from the
+     official firmware image you supply (never committed to this tree);
+  3. the CORS "Allowed Origins" layer (board/aten/pe4102aj/cors).
+
+The vendor firmware PE8208_NUC977_1.0.097.bin is one image for 17 models (PE8208/PE6208/
+PE8108/PE6108/PE5208/PE5108 A/B/G; /etc/models/61..83). PE8108A/B/G are models 73/74/75.
+Its libc ABI (uClibc 0.9.33.2, 32-bit time_t) and the open-source versions it ships are the
+same as PE4102G 1.0.069, so the PE4102AJ toolchain pin, vendor-exclude list, compat links,
+config-id migration map and CORS anchors apply unchanged. board/aten/pe8108/post-build.sh
+runs the PE4102AJ post-build with the PE8108 firmware. Shared files move to
+board/aten/common later.
+
+Build
+-----
+  mkdir -p ~/pe8108/vendor-fw
+  cp PE8208_NUC977_1.0.097.bin ~/pe8108/vendor-fw/     # official ATEN OTA image
+  make pe8108_rootfs_defconfig
+  make                                                 # or: PE8108_VENDOR_FW=<path.bin> make
+
+Gates: A7 (post-build NEEDED closure) and A3 (rootfs.cramfs <= 0x900000), as for PE4102AJ.
+
+Use a separate output directory (O=) per board. aten-snmp-mib picks its descriptor tables
+when the package is built, and a local-site package is not rebuilt when the defconfig
+changes. Reusing a PE4102AJ output directory needs 'make aten-snmp-mib-dirclean' first.
+
+Differences from PE4102G 1.0.069 that matter here
+-------------------------------------------------
+  SNMP   package/aten-snmp-mib with BR2_PACKAGE_ATEN_SNMP_MIB_PE8108: the 097 descriptor
+         tables (16 dry contacts; outletConfigTable column 16 "always on", ported hooks
+         getOutletAlwaysOn/setOutletAlwaysOn -> liboutlet_always_on_ctrl_api). The MIB
+         objects are otherwise identical (208 descriptors, 205 OIDs).
+  ecoTCP removed in 097 (ecoTCP_mgr, libecoTCP_api); aten-snmp-mib loads it optionally.
+
+Kept as vendor blobs (tracked follow-ups)
+-----------------------------------------
+Everything listed in board/aten/pe4102aj/readme.txt, plus, new in 097:
+  OpenLDAP 2.4   liblber-2.4.so.2, libldap-2.4.so.2, libldap_r-2.4.so.2: the blobs NEED the
+                 2.4 sonames; Buildroot ships OpenLDAP 2.6
+  libtacplus     libtacplus.so.0.2 (TACACS+ client): no Buildroot package
+  ATEN glue      libldapcli.so, libtacpluscli.so (closed wrappers around the two above)
+These are open source and are candidates for a later rebuild from source.
