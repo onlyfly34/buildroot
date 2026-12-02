@@ -10,7 +10,6 @@ only holds this README and the mirror sync job.
 |---|---|
 | `2026.02.x` | Upstream Buildroot 2026.02 LTS, untouched, with its `2026.02*` tags. Fast-forwarded daily |
 | `2026.02-common` | `2026.02.x` + all boards and our own packages |
-| `snmp-ng` | Feature branch on `2026.02-common` (net-snmp rework); merged back when done |
 
 The next LTS gets `2027.02.x` and `2027.02-common`, created by rebasing the
 previous `-common` branch onto it.
