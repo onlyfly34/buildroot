@@ -18,7 +18,6 @@ keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
 | Branch | Content |
 |---|---|
 | `2026.02-common` | All ATEN PDU work (PE4102AJ, PE8108), as commits on top of the upstream tag `2026.02.3` |
-| `snmp-ng` | Historical net-snmp replacement branch, merged into `2026.02-common` |
 | `2026.02.x` | Mirror of upstream Buildroot 2026.02 LTS, synced automatically (do not commit) |
 | `main` | README and the sync workflow only |
 
