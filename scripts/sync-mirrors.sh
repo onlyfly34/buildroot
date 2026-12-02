@@ -54,12 +54,20 @@ while read -r branch url ref base tags; do
 				git fetch -q --no-tags "$url" "+refs/heads/$ref:refs/up/$branch" && ok=1
 			fi
 		else
-			# Normal run: fetch only as deep as needed to reach the current mirror tip.
+			# Normal run: fetch only the upstream commits newer than the current
+			# mirror tip (a stable release can add thousands), then check that
+			# the mirror tip is really an ancestor. If not, deepen step by step.
 			git fetch -q --no-tags --depth=1 "$PUSH_URL" "+refs/heads/$branch:refs/cur/$branch"
-			for d in 64 512 4096 32768; do
-				git fetch -q --no-tags --depth=$d "$url" "+refs/heads/$ref:refs/up/$branch" || break
-				if git merge-base --is-ancestor "$cur" "refs/up/$branch" 2>/dev/null; then ok=1; break; fi
-			done
+			since=$(( $(git log -1 --format=%ct "$cur") - 30*86400 ))
+			if git fetch -q --no-tags --shallow-since="$since" "$url" "+refs/heads/$ref:refs/up/$branch" &&
+			   git merge-base --is-ancestor "$cur" "refs/up/$branch" 2>/dev/null; then
+				ok=1
+			else
+				for d in 4096 32768 262144; do
+					git fetch -q --no-tags --depth=$d "$url" "+refs/heads/$ref:refs/up/$branch" || break
+					if git merge-base --is-ancestor "$cur" "refs/up/$branch" 2>/dev/null; then ok=1; break; fi
+				done
+			fi
 		fi
 		if [ -z "$ok" ]; then
 			note "$branch" "$upname" "${cur:0:12}" "${up:0:12}" "**not a fast-forward, or fetch failed**"
