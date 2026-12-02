@@ -1,0 +1,37 @@
+name: Sync upstream mirrors
+
+# Runs from the default branch (main) only. It fast-forwards the mirror branches
+# listed in mirrors.conf and reports which work branches are behind (report.conf).
+# Work branches are never touched.
+on:
+  schedule:
+    - cron: '0 19 * * *'   # 03:00 Asia/Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository_owner == 'onlyfly34'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Fast-forward mirror branches
+        env:
+          PUSH_URL: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+        run: bash scripts/sync-mirrors.sh mirrors.conf
+
+      - name: Work branches behind their upstream
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/behind-report.sh report.conf
