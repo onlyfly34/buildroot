@@ -17,13 +17,18 @@ keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
 
 | Branch | Content |
 |---|---|
-| `pe4102aj-2026.02` (default) | All PE4102AJ work, as commits on top of the upstream tag `2026.02.3` |
-| `main` | Upstream Buildroot `2026.02.3`, untouched |
+| `2026.02-common` | All ATEN PDU work (PE4102AJ, PE8108), as commits on top of the upstream tag `2026.02.3` |
+| `snmp-ng` | Historical net-snmp replacement branch, merged into `2026.02-common` |
+| `2026.02.x` | Mirror of upstream Buildroot 2026.02 LTS, synced automatically (do not commit) |
+| `main` | README and the sync workflow only |
 
-Everything PE4102AJ-specific is in **new files** (`board/aten/pe4102aj/`, `configs/pe4102aj_rootfs_defconfig`,
-`package/openssl11-compat/`, this README). The only edit to an upstream file is one `source` line in
-`package/Config.in`, so moving to a newer Buildroot is a plain rebase (see
-[Upgrading Buildroot](#upgrading-buildroot)).
+Released or flashed builds are tagged `<board>-r<N>`, with the same tag on the kernel repo
+([onlyfly34/linux](https://github.com/onlyfly34/linux)). For example, `pe4102aj-r1` = buildroot `b6dcb13` + kernel `5156c2b`.
+
+Everything board-specific is in **new files** (`board/aten/pe4102aj/`, `configs/pe4102aj_rootfs_defconfig`,
+`package/openssl11-compat/`, `package/aten-snmp-mib/`, `package/pe-config-idmigrate/`, this README). The
+only edits to upstream files are three `source` lines in `package/Config.in`, so moving to a newer
+Buildroot is a plain rebase (see [Upgrading Buildroot](#upgrading-buildroot)).
 
 ## Status (hardware-validated 2026-11-10/11)
 
@@ -36,15 +41,15 @@ Everything PE4102AJ-specific is in **new files** (`board/aten/pe4102aj/`, `confi
 | CORS allow-list (exact origin plus `Vary`, others denied, preflight) | ✅ |
 | SSH: per-IP lockout shared with the web UI, "login failed" events, per-device host key | ✅ |
 | SNMP: net-snmp 5.9.4 + ATEN MIB (`aten_pdu.so`): all 491 columns read without error, SET with readback/restore, outlet/bank/device control, reboot, default-password lock | ✅ |
-| cramfs fits the 0x900000 rootfs partition | ✅ 8,708,096 B |
+| cramfs fits the 0x900000 rootfs partition | ✅ 8,699,904 B (`pe4102aj-r1`) |
 | SoC watchdog guard (`wdt-guard`, 1 s kick; needs the kernel WDT on pclk4096, 3 s timeout) | ✅ |
 | Flash install through the vendor OTA path (inactive bank) | ✅ |
 
 ## Building
 
 ```sh
-git clone -b pe4102aj-2026.02 https://github.com/onlyfly34/ATEN-PE4102AJ-buildroot.git
-cd ATEN-PE4102AJ-buildroot
+git clone -b 2026.02-common git@github.com:onlyfly34/buildroot.git   # or a release tag, e.g. -b pe4102aj-r1
+cd buildroot
 
 # the official ATEN OTA image the vendor blobs are extracted from (not redistributed here)
 mkdir -p ~/pe4102/vendor-fw
@@ -59,7 +64,8 @@ Host requirements: the usual Buildroot dependencies, plus `python3` and util-lin
 Under WSL, remove the Windows entries from `PATH` before building: Buildroot rejects `PATH` entries
 that contain spaces.
 
-The kernel is **not** built here. Use the PE4102AJ 5.10 or 6.18 kernel trees. The rootfs needs these
+The kernel is **not** built here. Use [onlyfly34/linux](https://github.com/onlyfly34/linux) at the matching
+release tag (branches `6.18-for-Nuvoton`, `5.10-for-Nuvoton`, `nuvoton-3.10-pdu`). The rootfs needs these
 from the kernel: `CONFIG_COMPAT_32BIT_TIME`, `DEVTMPFS` + `DEVTMPFS_MOUNT`, `/dev/etimer0-3`, GPIO sysfs,
 UART6 and AF_ALG. If the kernel provides `/dev/watchdog`, `wdt-guard` arms it.
 
@@ -138,7 +144,8 @@ fallback.
 
 ```sh
 git fetch https://gitlab.com/buildroot.org/buildroot.git --tags
-git rebase --onto <new-tag> 2026.02.3 pe4102aj-2026.02
+git rebase --onto <new-tag> 2026.02.3 2026.02-common
+git push --force-with-lease=2026.02-common:<old-sha> origin 2026.02-common
 make pe4102aj_rootfs_defconfig && make          # the A7/A3 gates must pass
 board/aten/pe4102aj/test/r2-libc-sweep.sh …     # the libc ABI gate
 ```
