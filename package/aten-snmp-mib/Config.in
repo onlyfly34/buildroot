@@ -9,5 +9,17 @@ config BR2_PACKAGE_ATEN_SNMP_MIB
 	  Model / Sensor / Meter APIs, which are called through
 	  dlopen() of the vendor libraries carried in the image.
 
+if BR2_PACKAGE_ATEN_SNMP_MIB
+
+config BR2_PACKAGE_ATEN_SNMP_MIB_PE8108
+	bool "PE8108 / PE8208 family descriptor tables"
+	help
+	  Use the descriptor tables of the PE8208_NUC977 firmware
+	  (1.0.097; PE8108/PE8208/PE6x08/PE5x08) instead of the
+	  PE4102 (1.0.069) ones: 16 dry contacts and the
+	  outletConfigTable "always on" column.
+
+endif
+
 comment "aten-snmp-mib needs the net-snmp server"
 	depends on !BR2_PACKAGE_NETSNMP_SERVER

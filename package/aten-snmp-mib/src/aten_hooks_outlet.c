@@ -888,6 +888,55 @@ setOutletLocalAccessLock(const SubDesc *s, HandlerInfo *hi)
 	return p_ConfigCache_setBool(hi->sta, s->id, hi->idx, *(vbool *)hi->internal) ? -1 : 0;
 }
 
+/* ------------------------------------------------------------------ always-on (PE8108) */
+
+VAPI(int, Outlet_setAlwaysOnConfig, (uint32_t sta, int idx, vbool on, const char *who))
+
+/* vendor 097 0x3884c: 3 (not applicable) for rows past the outlet count */
+int
+getOutletAlwaysOn(const SubDesc *s, HandlerInfo *hi)
+{
+	int outlets;
+	vbool b = 0;
+
+	if (VALIDATE(s, hi))
+		return -1;
+	if (part_info(hi, PM_OUTLETS, &outlets))
+		return -1;
+	if (outlets <= hi->idx) {
+		EXT(hi) = 3;
+		return 0;
+	}
+	if (p_ConfigCache_getBool(hi->sta, s->id, hi->idx, &b))
+		return -1;
+	EXT(hi) = b ? 2 : 1;
+	return 0;
+}
+
+/* vendor 097 0x38960: applies through liboutlet_always_on_ctrl_api, then the engine writes
+ * the same value to ConfigCache (as the vendor engine does) */
+int
+setOutletAlwaysOn(const SubDesc *s, HandlerInfo *hi)
+{
+	int outlets;
+	vbool b;
+
+	if (VALIDATE(s, hi))
+		return -1;
+	if (part_info(hi, PM_OUTLETS, &outlets) || outlets <= hi->idx)
+		return -1;
+	if (EXT(hi) == 1)
+		b = 0;
+	else if (EXT(hi) == 2)
+		b = 1;
+	else
+		return -1;
+	if (VCALL(Outlet_setAlwaysOnConfig, hi->sta, hi->idx, b, "SNMP"))
+		return -1;
+	*(vbool *)hi->internal = b;
+	return 0;
+}
+
 /* ------------------------------------------------------------------ auto-ping */
 
 /* vendor 0x388c0 */

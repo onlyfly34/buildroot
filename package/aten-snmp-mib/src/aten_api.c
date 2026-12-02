@@ -30,9 +30,13 @@ static const char *const aten_libs[] = {
 	"libnetwork_api.so", "libwebsrv_config_api.so", "libtrap_api.so",
 	"libsensor_hub_api.so", "libsensor_select.so", "libsensor_reading_api.so",
 	"libmeter_reading_api.so", "libalarm_status_api.so", "libpop_info_api.so",
-	"liboutlet_ctrl_api.so", "libdry_contact.so", "libecoTCP_api.so",
+	"liboutlet_ctrl_api.so", "libdry_contact.so",
+	/* optional from here on: not every model's firmware ships them */
+	"libecoTCP_api.so",			/* PE4102 (069); gone in PE8108 (097) */
+	"liboutlet_always_on_ctrl_api.so",	/* PE8108 (097): Outlet_setAlwaysOnConfig */
 };
 #define NLIBS (sizeof(aten_libs) / sizeof(aten_libs[0]))
+#define NREQUIRED (NLIBS - 2)
 
 static void *handles[NLIBS];
 
@@ -59,7 +63,7 @@ aten_api_load(void)
 		for (i = 0; i < NLIBS; i++)
 			if (!handles[i])
 				handles[i] = dlopen(aten_libs[i], RTLD_LAZY | RTLD_GLOBAL);
-	for (i = 0; i < NLIBS; i++)
+	for (i = 0; i < NREQUIRED; i++)
 		if (!handles[i])
 			snmp_log(LOG_WARNING, "aten_pdu: cannot load %s: %s\n", aten_libs[i], dlerror());
 
