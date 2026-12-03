@@ -87,9 +87,14 @@ ARMv5TE binary.
 Kept as vendor blobs (tracked follow-ups)
 -----------------------------------------
 Everything listed in board/aten/pe4102aj/readme.txt, plus, new in 097:
-  libtacplus     libtacplus.so.0.2 (TACACS+ client). No public upstream matches its API
-                 (tac_clnt_add_server, tac_*_get_*_s, ...), so it cannot simply be rebuilt.
   ATEN glue      libldapcli.so, libtacpluscli.so (closed wrappers)
+
+The TACACS+ client library libtacplus.so.0.2 has no public upstream. It is replaced by
+package/aten-libtacplus, written from the reverse-engineered ABI
+(pe8108-hack docs/tacplus-re.md): the 9 calls libtacpluscli.so makes, same wire format,
+without the vendor's buffer overflows, fd-0 close or leaks.
+board/aten/common/test/tacplus/run-compare.sh checks it against the vendor library under
+qemu with a test TACACS+ server.
 
 OpenLDAP is built from source (2.5, BR2_PACKAGE_OPENLDAP, no client tools) and replaces the
 vendor 2.4.53. The 2.4 sonames the blobs NEED (liblber-2.4.so.2, libldap-2.4.so.2,

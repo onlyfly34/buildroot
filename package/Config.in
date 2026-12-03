@@ -2535,6 +2535,7 @@ endif
 	source "package/netplug/Config.in"
 	source "package/netsnmp/Config.in"
 	source "package/aten-snmp-mib/Config.in"
+	source "package/aten-libtacplus/Config.in"
 	source "package/pe-config-idmigrate/Config.in"
 	source "package/network-manager/Config.in"
 	source "package/network-manager-openvpn/Config.in"

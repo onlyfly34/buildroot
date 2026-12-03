@@ -1,0 +1,8 @@
+config BR2_PACKAGE_ATEN_LIBTACPLUS
+	bool "aten-libtacplus"
+	help
+	  Open-source replacement for the closed libtacplus.so.0.2
+	  (TACACS+ client) shipped in the ATEN PE8208_NUC977 firmware.
+	  Binary-compatible with the API the closed libtacpluscli.so
+	  uses for web/SSH logins against a TACACS+ server (RFC 8907),
+	  without the vendor library's memory-safety bugs.

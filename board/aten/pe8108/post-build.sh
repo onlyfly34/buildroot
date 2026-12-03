@@ -76,6 +76,28 @@ if grep -q '^BR2_PACKAGE_OPENLDAP=y' "${BR2_CONFIG:-/dev/null}"; then
 	echo ">>> pe8108 post-build: OpenLDAP from source ($LDAP, $LBER) replaces vendor 2.4.53 (libldapcli symbols OK)"
 fi
 
+# ---------------------------------------------------------------- TACACS+ client from source
+# aten-libtacplus replaces the closed libtacplus.so.0.2. The only user is the closed
+# libtacpluscli.so (TacplusCli_authenUser, web/SSH TACACS+ login). The CGIs NEED it as
+# libtacplus.so. Fail if a tac_* symbol libtacpluscli imports is not exported.
+if grep -q '^BR2_PACKAGE_ATEN_LIBTACPLUS=y' "${BR2_CONFIG:-/dev/null}"; then
+	cd "$TARGET"
+	[ -e usr/lib/libtacplus.so.0.2 ] || { echo "pe8108: aten-libtacplus not installed" >&2; exit 1; }
+	rm -f lib/libtacplus.so lib/libtacplus.so.0.2
+	ln -sf ../usr/lib/libtacplus.so.0.2 lib/libtacplus.so.0.2
+	ln -sf ../usr/lib/libtacplus.so.0.2 lib/libtacplus.so
+	READELF=${TARGET_CROSS:-arm-buildroot-linux-uclibcgnueabi-}readelf
+	command -v "$READELF" >/dev/null || READELF=readelf
+	defs=$("$READELF" -W --dyn-syms usr/lib/libtacplus.so.0.2 | awk '$7 != "UND" && $8 != "" {sub(/@.*/, "", $8); print $8}' | sort -u)
+	missing=0
+	for sym in $("$READELF" -W --dyn-syms lib/libtacpluscli.so | awk '$7 == "UND" {sub(/@.*/, "", $8); print $8}' | grep '^tac_'); do
+		echo "$defs" | grep -qx "$sym" || { echo "  MISSING $sym (libtacpluscli.so)" >&2; missing=1; }
+	done
+	[ $missing -eq 0 ] || { echo "pe8108: aten-libtacplus lacks symbols libtacpluscli.so needs" >&2; exit 1; }
+	cd - >/dev/null
+	echo ">>> pe8108 post-build: TACACS+ client from source replaces vendor libtacplus.so.0.2 (libtacpluscli symbols OK)"
+fi
+
 # ---------------------------------------------------------------- dsPIC33 reflash deferral
 # Off by default: the image ships the vendor ade_init, which reflashes the dsPIC33 meter MCU on
 # the first boot after an upgrade. That needs a kernel whose nuc970 serial driver hands the

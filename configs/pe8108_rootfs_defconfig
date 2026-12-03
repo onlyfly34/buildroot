@@ -121,6 +121,8 @@ BR2_PACKAGE_ATEN_SNMP_MIB_PE8108=y
 BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION="1.0.098"
 # OpenLDAP 2.5 from source replaces the vendor 2.4.53 libraries (board/aten/pe8108/post-build.sh)
 BR2_PACKAGE_OPENLDAP=y
+# TACACS+ client: open-source replacement for the vendor libtacplus.so.0.2 (board/aten/pe8108/post-build.sh)
+BR2_PACKAGE_ATEN_LIBTACPLUS=y
 # BR2_PACKAGE_OPENLDAP_CLIENTS is not set
 # rename the duplicate config ids in saved settings (board/aten/common/files/pe-config-idmigrate)
 BR2_PACKAGE_PE_CONFIG_IDMIGRATE=y
