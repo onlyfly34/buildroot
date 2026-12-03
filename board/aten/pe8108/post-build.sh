@@ -20,18 +20,27 @@ ATEN_BOARD=pe8108 ATEN_VENDOR_FW=$VENDOR_FW "$BOARD/../common/post-build.sh" "$@
 # The vendor image ships OpenLDAP 2.4.53 (liblber/libldap/libldap_r-2.4.so.2, linked against
 # OpenSSL 1.1). The only real user is the closed libldapcli.so (16 ldap_*/ber_* calls); the
 # CGIs list the libraries as NEEDED without calling them, and nothing needs libldap_r.
-# BR2_PACKAGE_OPENLDAP builds 2.5 (libldap.so.2 / liblber.so.2, libldap_r merged into
-# libldap), which keeps those 16 calls API- and ABI-compatible. Swap the vendor copies for
-# soname links, and fail the build if a symbol libldapcli needs is missing.
-if [ -e "$TARGET/usr/lib/libldap.so.2" ]; then
+# BR2_PACKAGE_OPENLDAP builds it from source (2.5: libldap-2.5.so.0 / liblber-2.5.so.0 with
+# libldap_r merged into libldap; 2.6 and later: libldap.so.2 / liblber.so.2). The 16 calls stay
+# API- and ABI-compatible. Swap the vendor copies for soname links, and fail the build if the
+# libraries are missing or a symbol libldapcli needs is not defined by them.
+if grep -q '^BR2_PACKAGE_OPENLDAP=y' "${BR2_CONFIG:-/dev/null}"; then
 	cd "$TARGET"
+	newlib() {	# <name>: soname of the from-source library in usr/lib
+		for c in usr/lib/$1-2.[5-9].so.[0-9] usr/lib/$1.so.[2-9]; do
+			[ -e "$c" ] && { echo "${c#usr/lib/}"; return; }
+		done
+	}
+	LDAP=$(newlib libldap); LBER=$(newlib liblber)
+	[ -n "$LDAP" ] && [ -n "$LBER" ] ||
+		{ echo "pe8108: BR2_PACKAGE_OPENLDAP=y but no from-source libldap/liblber in usr/lib" >&2; exit 1; }
 	rm -f lib/liblber-2.4.so.* lib/libldap-2.4.so.* lib/libldap_r-2.4.so.* 	      lib/liblber.so lib/libldap.so lib/libldap_r.so
-	ln -sf ../usr/lib/liblber.so.2 lib/liblber-2.4.so.2
-	ln -sf ../usr/lib/libldap.so.2 lib/libldap-2.4.so.2
-	ln -sf ../usr/lib/libldap.so.2 lib/libldap_r-2.4.so.2
+	ln -sf "../usr/lib/$LBER" lib/liblber-2.4.so.2
+	ln -sf "../usr/lib/$LDAP" lib/libldap-2.4.so.2
+	ln -sf "../usr/lib/$LDAP" lib/libldap_r-2.4.so.2
 	READELF=${TARGET_CROSS:-arm-buildroot-linux-uclibcgnueabi-}readelf
 	command -v "$READELF" >/dev/null || READELF=readelf
-	defs=$(for l in usr/lib/libldap.so.2 usr/lib/liblber.so.2; do
+	defs=$(for l in "usr/lib/$LDAP" "usr/lib/$LBER"; do
 		"$READELF" -W --dyn-syms "$(readlink -f "$l")" | awk '$7 != "UND" && $8 != "" {sub(/@.*/, "", $8); print $8}'
 	done | sort -u)
 	missing=0
@@ -40,7 +49,7 @@ if [ -e "$TARGET/usr/lib/libldap.so.2" ]; then
 	done
 	[ $missing -eq 0 ] || { echo "pe8108: OpenLDAP lacks symbols libldapcli.so needs" >&2; exit 1; }
 	cd - >/dev/null
-	echo ">>> pe8108 post-build: OpenLDAP from source replaces vendor 2.4.53 (libldapcli symbols OK)"
+	echo ">>> pe8108 post-build: OpenLDAP from source ($LDAP, $LBER) replaces vendor 2.4.53 (libldapcli symbols OK)"
 fi
 
 # ---------------------------------------------------------------- dsPIC33 reflash deferral

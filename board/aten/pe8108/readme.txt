@@ -79,5 +79,6 @@ Everything listed in board/aten/pe4102aj/readme.txt, plus, new in 097:
 
 OpenLDAP is built from source (2.5, BR2_PACKAGE_OPENLDAP, no client tools) and replaces the
 vendor 2.4.53. The 2.4 sonames the blobs NEED (liblber-2.4.so.2, libldap-2.4.so.2,
-libldap_r-2.4.so.2) are links to liblber.so.2 / libldap.so.2. post-build.sh fails if a
-symbol libldapcli.so imports is missing from them.
+libldap_r-2.4.so.2) are links to the from-source libraries (2.5: liblber-2.5.so.0 /
+libldap-2.5.so.0). post-build.sh fails if they are missing or lack a symbol libldapcli.so
+imports.
