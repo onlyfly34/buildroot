@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-ATEN_SNMP_MIB_VERSION = 0.4
+ATEN_SNMP_MIB_VERSION = 0.5
 ATEN_SNMP_MIB_SITE = $(ATEN_SNMP_MIB_PKGDIR)/src
 ATEN_SNMP_MIB_SITE_METHOD = local
 ATEN_SNMP_MIB_LICENSE = GPL-2.0+
@@ -22,6 +22,7 @@ endif
 
 define ATEN_SNMP_MIB_BUILD_CMDS
 	$(TARGET_CC) $(TARGET_CFLAGS) -std=gnu99 -fPIC -shared -Wall -Wextra \
+		-DATEN_FW_VERSION='"$(call qstrip,$(BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION))"' \
 		-Wno-missing-field-initializers -o $(@D)/aten_pdu.so $(@D)/*.c \
 		-lnetsnmpagent -lnetsnmp -ldl
 endef

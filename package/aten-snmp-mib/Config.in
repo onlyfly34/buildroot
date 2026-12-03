@@ -11,6 +11,13 @@ config BR2_PACKAGE_ATEN_SNMP_MIB
 
 if BR2_PACKAGE_ATEN_SNMP_MIB
 
+config BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION
+	string "firmware version reported over SNMP"
+	default "1.0.069"
+	help
+	  The release the vendor plugin reports as the device firmware
+	  version (it is hard-coded there). Format x.y.zzz.
+
 config BR2_PACKAGE_ATEN_SNMP_MIB_PE8108
 	bool "PE8108 / PE8208 family descriptor tables"
 	help

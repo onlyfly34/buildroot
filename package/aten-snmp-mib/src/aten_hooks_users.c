@@ -15,6 +15,13 @@
 
 #include "aten_engine.h"
 
+/* The vendor plugin hard-codes its firmware release; set per board by
+ * BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION (aten-snmp-mib.mk). Format x.y.zzz. */
+#ifndef ATEN_FW_VERSION
+#define ATEN_FW_VERSION "1.0.069"
+#endif
+_Static_assert(sizeof(ATEN_FW_VERSION) == 8, "ATEN_FW_VERSION must be x.y.zzz");
+
 #define LOG(prio, ...) syslog(prio, "aten_pdu: " __VA_ARGS__)
 
 /* ------------------------------------------------------------------ vendor API */
@@ -658,7 +665,7 @@ getDevFWVer(const SubDesc *s, HandlerInfo *hi)
 {
 	if (vp("getDevFWVer", s, hi) || hi->sta != 0)
 		return -1;
-	snprintf(hi->external, hi->externalSize, "1.0.069");
+	snprintf(hi->external, hi->externalSize, "%s", ATEN_FW_VERSION);
 	return 0;
 }
 
@@ -882,7 +889,7 @@ md_init(MdCtx *c)
 	c->str11 = strcmp("none", s11) != 0;
 	if (c->sta != 0)
 		return -1;
-	memcpy(c->fw, "1.0.069", 8);
+	memcpy(c->fw, ATEN_FW_VERSION, sizeof(ATEN_FW_VERSION));
 	return 0;
 }
 
