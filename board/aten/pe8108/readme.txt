@@ -40,12 +40,15 @@ Differences from PE4102G 1.0.069 that matter here
          objects are otherwise identical (208 descriptors, 205 OIDs).
   ecoTCP removed in 097 (ecoTCP_mgr, libecoTCP_api); aten-snmp-mib loads it optionally.
 
-dsPIC33 reflash deferral (temporary)
-------------------------------------
+dsPIC33 reflash deferral (off by default)
+-----------------------------------------
 On the first boot after a firmware upgrade, the vendor ade_init reflashes the dsPIC33 meter
-MCU over /dev/ttyS7. On the 6.18 kernel, UART7 stops receiving once the MCU resets into its
-bootloader, and the MCU is left stuck there: no relay control, buzzer on. Recovery needs
-the vendor 3.10 image.
+MCU over /dev/ttyS7. The vendor libuart_module treats the first read() after select() as
+the complete reply. 6.18 kernels before 6.18-for-Nuvoton 6af6338 return the 11-byte
+replies in 4- and 8-byte pieces. The reflash then fails and leaves the MCU stuck in its
+bootloader: no relay control, buzzer on. Recovery needs the vendor 3.10 image. The default
+build ships the vendor ade_init unchanged and needs a fixed kernel. Build with
+PE8108_DSPIC_DEFER=1 to pair the image with an older kernel; that installs the following.
 
 init_task mounts /nv/* itself right before it runs ade_init, so the deferral cannot run
 from rcS. /sbin/ade_init is replaced by a wrapper (files/ade_init) that runs

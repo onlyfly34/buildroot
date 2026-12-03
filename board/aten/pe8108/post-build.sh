@@ -18,13 +18,17 @@ echo ">>> pe8108 post-build: vendor firmware $(basename "$VENDOR_FW")"
 PE4102_VENDOR_FW=$VENDOR_FW "$BOARD/../pe4102aj/post-build.sh" "$@"
 
 # ---------------------------------------------------------------- dsPIC33 reflash deferral
-# On the 6.18 kernel the dsPIC33 meter MCU cannot be reflashed over ttyS7 (RX stops once the
-# MCU resets into its bootloader, leaving it stuck there). files/pe-dspic-defer keeps the
-# vendor ade_init on its "read version" path. It has to run after init_task has mounted
-# /nv/*, so /sbin/ade_init becomes a wrapper (files/ade_init) around /sbin/ade_init.vendor.
-# Set PE8108_DSPIC_DEFER=0 (or drop this block) once the kernel UART is fixed.
+# Off by default: the image ships the vendor ade_init, which reflashes the dsPIC33 meter MCU on
+# the first boot after an upgrade. That needs a kernel whose nuc970 serial driver hands the
+# vendor libuart_module complete replies, as the 3.10 BSP does: it pushes RX data on the RX
+# timeout, not on every FIFO-threshold interrupt (6.18-for-Nuvoton 6af6338). With an older
+# 6.18 the reflash fails and leaves the MCU stuck in its bootloader.
+# PE8108_DSPIC_DEFER=1 builds the workaround instead: /sbin/ade_init becomes a wrapper
+# (files/ade_init) around /sbin/ade_init.vendor that runs files/pe-dspic-defer, so the
+# vendor ade_init stays on its "read version" path, plus the test-only trace and
+# reflash-once switches. It runs from the wrapper because init_task mounts /nv/* itself.
 SB=$TARGET/sbin
-if [ "${PE8108_DSPIC_DEFER:-1}" = 1 ]; then
+if [ "${PE8108_DSPIC_DEFER:-0}" = 1 ]; then
 	# the vendor overlay (rsync) puts the vendor binary back on every build
 	if head -c4 "$SB/ade_init" | grep -q ELF; then
 		mv -f "$SB/ade_init" "$SB/ade_init.vendor"
@@ -34,6 +38,7 @@ if [ "${PE8108_DSPIC_DEFER:-1}" = 1 ]; then
 	install -m 0755 "$BOARD/files/pe-dspic-defer" "$SB/pe-dspic-defer"
 	echo ">>> pe8108 post-build: dsPIC33 reflash deferral installed (PE8108_DSPIC_DEFER=1)"
 else
+	# vendor behaviour; also undoes a PE8108_DSPIC_DEFER=1 build in an incremental target/
 	if [ -e "$SB/ade_init.vendor" ]; then
 		mv -f "$SB/ade_init.vendor" "$SB/ade_init"
 	fi
