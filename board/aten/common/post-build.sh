@@ -165,6 +165,26 @@ rm -f usr/bin/pcretest usr/bin/pcregrep usr/bin/pcre2test usr/bin/pcre2grep \
 mkdir -p dev proc sys tmp var factory lib/modules account.def \
          nv/config nv/config2 nv/data nv/data2 nv/event nv/event2
 
+# ---------------------------------------------------------------- vendor bug fixes
+# Closed binaries patched in place. Each step requires an exact match, so a different
+# vendor build fails here instead of being patched in the wrong place. PE4102G 1.0.069
+# and PE8208_NUC977 1.0.097 ship the same libfcgi_user.so; their logInfo.cgi builds
+# differ but contain the same code.
+VFIX=$BOARD/vendor
+# libfcgi_user.so (restful.fcgi, every /api/ REST call) answered ANY request Origin with
+# "Access-Control-Allow-Origin: <origin>" plus "Access-Control-Allow-Credentials: true",
+# so any web site could drive the PDU with a logged-in browser's session. Replace the
+# header format (used at 3 snprintf sites, same length) with a harmless security header.
+# /api/ is then same-origin only. Cross-origin access goes through /cors-api/, which
+# answers only the admin's Allowed-Origins list (cors layer below).
+python3 "$VFIX/replace-cstring.py" "Access-Control-Allow-Origin: %s" "X-Content-Type-Options: nosniff" \
+	"$TARGET/lib/libfcgi_user.so"
+# logInfo.cgi printed an uninitialised stack word as allEventCount when a request lacked
+# reNew/startIndex/eventsPerPage or failed validation. Zero it in the prologue: a
+# redundant "mov r3, #0" (r3 is already 0) becomes "str r3, [fp, #-64]".
+python3 "$VFIX/replace-bytes.py" "$TARGET/web/cgi/logInfo.cgi" \
+	0030a0e32b304be50030a0e32a304be5 0030a0e32b304be540300be52a304be5
+
 # ---------------------------------------------------------------- vendor schema fix
 # unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore).
 # The FIX table in fix-config-ids.py matches the PE4102G 1.0.069 defconfig. The PE8208_NUC977

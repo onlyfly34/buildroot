@@ -25,12 +25,12 @@ ATEN_BOARD=pe8108 ATEN_VENDOR_FW=$VENDOR_FW "$BOARD/../common/post-build.sh" "$@
 PE8108_FW_VERSION_VENDOR=1.0.097
 PE8108_FW_VERSION=${PE8108_FW_VERSION:-1.0.098}
 if [ "$PE8108_FW_VERSION" != "$PE8108_FW_VERSION_VENDOR" ]; then
-	python3 "$BOARD/../common/vendor/set-fw-version.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
+	python3 "$BOARD/../common/vendor/replace-cstring.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
 		"$TARGET/bin/storaged" "$TARGET/web/cgi/restful.fcgi" \
 		"$TARGET/web/cgi/xmlRequest.cgi" "$TARGET/web/cgi/selfDiagnostic.cgi"
 	# only present when net-snmp is not rebuilt from source (vendor plugin)
 	if [ -e "$TARGET/lib/libnetsnmpmibs.so.35.0.0" ]; then
-		python3 "$BOARD/../common/vendor/set-fw-version.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
+		python3 "$BOARD/../common/vendor/replace-cstring.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
 			"$TARGET/lib/libnetsnmpmibs.so.35.0.0=2"
 	fi
 fi
