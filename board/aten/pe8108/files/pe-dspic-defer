@@ -1,0 +1,71 @@
+#!/bin/sh
+# pe-dspic-defer: keep the vendor ade_init from reflashing the dsPIC33 meter MCU on this kernel.
+#
+# Why: on the 6.18 kernel the ttyS7 (UART7) receive path stops after the MCU resets into its
+# bootloader. The reflash then fails and leaves the MCU in the bootloader: no relay control,
+# buzzer on. Recovery needs the vendor 3.10 image. Normal meter traffic works.
+#
+# How: ade_init (run by init_task) reflashes when /nv/data/first_boot_after_fw_upgrade exists
+# or /nv/data/first_ade_upgrade is missing; otherwise it only resets the MCU (GPIO 206) and
+# reads its version. rcS calls
+#     pe-dspic-defer pre     right before init_task
+#     pe-dspic-defer post    right after it
+# "pre" hides the first-boot flag and makes sure first_ade_upgrade exists. "post" puts the
+# flag back, because sysinit (libuser_info: device-lock recovery) and rcS itself still need it
+# on this boot. /nv/data/first_boot_after_fw_upgrade.deferred records that a reflash was
+# skipped.
+#
+# To reflash later on a fixed kernel:
+#   rm /nv/data/first_ade_upgrade
+#   reboot
+# ade_init then reflashes and recreates the file. Remove this hook by building without it
+# (board/aten/pe8108/post-build.sh, PE8108_DSPIC_DEFER=0).
+FLAG=/nv/data/first_boot_after_fw_upgrade
+HIDDEN=/nv/data/.first_boot_after_fw_upgrade.hidden
+DEFERRED=$FLAG.deferred
+ADE_DONE=/nv/data/first_ade_upgrade
+VERFILE=/etc/meter_pseudo_ade/version.txt
+TAG=pe-dspic-defer
+KVER=$(cat /proc/sys/kernel/osrelease 2>/dev/null)
+
+log() {	# <level> <message>; level: warning|notice|info
+	logger -t "$TAG" -p "user.$1" "$2" 2>/dev/null
+	case $1 in warning) k=4 ;; notice) k=5 ;; *) k=6 ;; esac
+	echo "<$k>$TAG: $2" > /dev/kmsg 2>/dev/null
+}
+
+case $1 in
+pre)
+	if [ -e "$FLAG" ]; then
+		mv -f "$FLAG" "$HIDDEN"
+		echo "$(date) kernel $KVER: first boot after firmware upgrade, dsPIC33 reflash skipped" >> "$DEFERRED"
+		log warning "dsPIC33 reflash deferred: UART7 (ttyS7) flashing is not reliable on kernel $KVER; ade_init will only read the MCU version"
+	fi
+	if [ ! -e "$ADE_DONE" ]; then
+		touch "$ADE_DONE"
+		echo "$(date) kernel $KVER: $ADE_DONE was missing, created to skip the reflash" >> "$DEFERRED"
+		log warning "dsPIC33 reflash deferred: $ADE_DONE was missing (would force a reflash), created it"
+	fi
+	;;
+post)
+	[ -e "$HIDDEN" ] && mv -f "$HIDDEN" "$FLAG"
+	# compare the MCU version ade_init just logged with the image's pseudo-ADE firmware
+	want=$(sed -n '1{s/[^0-9]//g;p}' "$VERFILE" 2>/dev/null)
+	# rcS renames messages to kernel_init right after starting syslogd, so check both
+	line=$(cat /var/log/kernel_init /var/log/messages 2>/dev/null | grep 'ade_init.*pseudo = 1, ver = ' | sed -n '$p')
+	have=${line##*ver = }
+	have=${have%%[!0-9]*}
+	if [ -z "$line" ]; then
+		log info "no 'pseudo = 1' version line from ade_init in /var/log; version not checked"
+	elif [ -n "$want" ] && [ "$have" != "$want" ]; then
+		log warning "dsPIC33 firmware is $have, image ships $want ($VERFILE); reflash pending until UART7 is fixed"
+	else
+		log info "dsPIC33 firmware $have matches the image"
+	fi
+	;;
+*)
+	echo "usage: $0 pre|post" >&2
+	exit 2
+	;;
+esac
+exit 0

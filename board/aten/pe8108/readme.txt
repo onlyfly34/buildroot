@@ -40,6 +40,24 @@ Differences from PE4102G 1.0.069 that matter here
          objects are otherwise identical (208 descriptors, 205 OIDs).
   ecoTCP removed in 097 (ecoTCP_mgr, libecoTCP_api); aten-snmp-mib loads it optionally.
 
+dsPIC33 reflash deferral (temporary)
+------------------------------------
+On the first boot after a firmware upgrade, the vendor ade_init reflashes the dsPIC33 meter
+MCU over /dev/ttyS7. On the 6.18 kernel, UART7 stops receiving once the MCU resets into its
+bootloader, and the MCU is left stuck there: no relay control, buzzer on. Recovery needs
+the vendor 3.10 image.
+
+files/pe-dspic-defer runs around init_task in rcS:
+  pre    hides /nv/data/first_boot_after_fw_upgrade and creates /nv/data/first_ade_upgrade
+         if it is missing; either one would make ade_init reflash
+  post   puts the flag back for sysinit (libuser_info device-lock recovery) and rcS, then
+         compares the MCU version that ade_init logged with
+         /etc/meter_pseudo_ade/version.txt
+Skipped reflashes are recorded in /nv/data/first_boot_after_fw_upgrade.deferred and
+logged (syslog and /dev/kmsg). To reflash later on a fixed kernel:
+  rm /nv/data/first_ade_upgrade; reboot
+To remove the deferral, build with PE8108_DSPIC_DEFER=0, or drop the block in post-build.sh.
+
 Kept as vendor blobs (tracked follow-ups)
 -----------------------------------------
 Everything listed in board/aten/pe4102aj/readme.txt, plus, new in 097:
