@@ -7,8 +7,9 @@
 #
 # How: ade_init (run by init_task) reflashes when /nv/data/first_boot_after_fw_upgrade exists
 # or /nv/data/first_ade_upgrade is missing; otherwise it only resets the MCU (GPIO 206) and
-# reads its version. rcS calls
-#     pe-dspic-defer pre     right before init_task
+# reads its version. init_task mounts /nv/* itself (FS_init) right before it runs ade_init,
+# so this cannot run from rcS. /sbin/ade_init is a wrapper around /sbin/ade_init.vendor:
+#     pe-dspic-defer pre     right before the vendor ade_init
 #     pe-dspic-defer post    right after it
 # "pre" hides the first-boot flag and makes sure first_ade_upgrade exists. "post" puts the
 # flag back, because sysinit (libuser_info: device-lock recovery) and rcS itself still need it
@@ -36,13 +37,17 @@ log() {	# <level> <message>; level: warning|notice|info
 
 case $1 in
 pre)
+	if ! grep -q ' /nv/data ' /proc/mounts; then
+		log warning "/nv/data is not mounted; cannot defer the dsPIC33 reflash (ade_init may reflash)"
+		exit 0
+	fi
 	if [ -e "$FLAG" ]; then
 		mv -f "$FLAG" "$HIDDEN"
 		echo "$(date) kernel $KVER: first boot after firmware upgrade, dsPIC33 reflash skipped" >> "$DEFERRED"
 		log warning "dsPIC33 reflash deferred: UART7 (ttyS7) flashing is not reliable on kernel $KVER; ade_init will only read the MCU version"
 	fi
 	if [ ! -e "$ADE_DONE" ]; then
-		touch "$ADE_DONE"
+		touch "$ADE_DONE" || log warning "cannot create $ADE_DONE; ade_init may reflash"
 		echo "$(date) kernel $KVER: $ADE_DONE was missing, created to skip the reflash" >> "$DEFERRED"
 		log warning "dsPIC33 reflash deferred: $ADE_DONE was missing (would force a reflash), created it"
 	fi

@@ -1,0 +1,9 @@
+#!/bin/sh
+# /sbin/ade_init wrapper (board/aten/pe8108/files/ade_init): the vendor binary is
+# /sbin/ade_init.vendor. init_task runs "ade_init" after it has mounted /nv/*, so the
+# dsPIC33 reflash deferral must run here and not in rcS. See /sbin/pe-dspic-defer.
+/sbin/pe-dspic-defer pre
+/sbin/ade_init.vendor "$@"
+rc=$?
+/sbin/pe-dspic-defer post
+exit $rc

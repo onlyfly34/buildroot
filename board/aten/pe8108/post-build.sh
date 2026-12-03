@@ -20,18 +20,22 @@ PE4102_VENDOR_FW=$VENDOR_FW "$BOARD/../pe4102aj/post-build.sh" "$@"
 # ---------------------------------------------------------------- dsPIC33 reflash deferral
 # On the 6.18 kernel the dsPIC33 meter MCU cannot be reflashed over ttyS7 (RX stops once the
 # MCU resets into its bootloader, leaving it stuck there). files/pe-dspic-defer keeps the
-# vendor ade_init on its "read version" path; see that script. Set PE8108_DSPIC_DEFER=0 (or
-# drop this block) once the kernel UART is fixed.
-RCS=$TARGET/etc/init.d/rcS
+# vendor ade_init on its "read version" path. It has to run after init_task has mounted
+# /nv/*, so /sbin/ade_init becomes a wrapper (files/ade_init) around /sbin/ade_init.vendor.
+# Set PE8108_DSPIC_DEFER=0 (or drop this block) once the kernel UART is fixed.
+SB=$TARGET/sbin
 if [ "${PE8108_DSPIC_DEFER:-1}" = 1 ]; then
-	install -D -m 0755 "$BOARD/files/pe-dspic-defer" "$TARGET/sbin/pe-dspic-defer"
-	if ! grep -q 'pe-dspic-defer' "$RCS"; then
-		sed -i -e 's#^init_task$#/sbin/pe-dspic-defer pre\n&\n/sbin/pe-dspic-defer post#' "$RCS"
-		[ "$(grep -c -e '^/sbin/pe-dspic-defer pre$' -e '^/sbin/pe-dspic-defer post$' "$RCS")" = 2 ] ||
-			{ echo "rcS: 'init_task' anchor not found for pe-dspic-defer" >&2; exit 1; }
+	# the vendor overlay (rsync) puts the vendor binary back on every build
+	if head -c4 "$SB/ade_init" | grep -q ELF; then
+		mv -f "$SB/ade_init" "$SB/ade_init.vendor"
 	fi
+	[ -x "$SB/ade_init.vendor" ] || { echo "pe8108: vendor ade_init not found" >&2; exit 1; }
+	install -m 0755 "$BOARD/files/ade_init" "$SB/ade_init"
+	install -m 0755 "$BOARD/files/pe-dspic-defer" "$SB/pe-dspic-defer"
 	echo ">>> pe8108 post-build: dsPIC33 reflash deferral installed (PE8108_DSPIC_DEFER=1)"
 else
-	rm -f "$TARGET/sbin/pe-dspic-defer"
-	sed -i -e '/^\/sbin\/pe-dspic-defer /d' "$RCS"
+	if [ -e "$SB/ade_init.vendor" ]; then
+		mv -f "$SB/ade_init.vendor" "$SB/ade_init"
+	fi
+	rm -f "$SB/pe-dspic-defer"
 fi

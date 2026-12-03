@@ -47,7 +47,9 @@ MCU over /dev/ttyS7. On the 6.18 kernel, UART7 stops receiving once the MCU rese
 bootloader, and the MCU is left stuck there: no relay control, buzzer on. Recovery needs
 the vendor 3.10 image.
 
-files/pe-dspic-defer runs around init_task in rcS:
+init_task mounts /nv/* itself right before it runs ade_init, so the deferral cannot run
+from rcS. /sbin/ade_init is replaced by a wrapper (files/ade_init) that runs
+files/pe-dspic-defer around the vendor binary, now /sbin/ade_init.vendor:
   pre    hides /nv/data/first_boot_after_fw_upgrade and creates /nv/data/first_ade_upgrade
          if it is missing; either one would make ade_init reflash
   post   puts the flag back for sysinit (libuser_info device-lock recovery) and rcS, then
