@@ -117,6 +117,8 @@ BR2_PACKAGE_NETSNMP_WITHOUT_MIB_MODULES="disman/event disman/schedule utilities 
 BR2_PACKAGE_ATEN_SNMP_MIB=y
 # PE8208_NUC977 (097) descriptor tables: 16 dry contacts, outlet "always on" column
 BR2_PACKAGE_ATEN_SNMP_MIB_PE8108=y
+# release reported over SNMP; same as the version board/aten/pe8108/post-build.sh writes into the vendor blobs
+BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION="1.0.098"
 # OpenLDAP 2.5 from source replaces the vendor 2.4.53 libraries (board/aten/pe8108/post-build.sh)
 BR2_PACKAGE_OPENLDAP=y
 # BR2_PACKAGE_OPENLDAP_CLIENTS is not set

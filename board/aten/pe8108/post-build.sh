@@ -16,6 +16,30 @@ VENDOR_FW=${PE8108_VENDOR_FW:-$HOME/pe8108/vendor-fw/PE8208_NUC977_1.0.097.bin}
 echo ">>> pe8108 post-build: vendor firmware $(basename "$VENDOR_FW")"
 ATEN_BOARD=pe8108 ATEN_VENDOR_FW=$VENDOR_FW "$BOARD/../common/post-build.sh" "$@"
 
+# ---------------------------------------------------------------- firmware version
+# The vendor release (1.0.097) is compiled into a few closed binaries as a NUL-terminated
+# string: REST fwVersion (restful.fcgi), web UI FWVersion (xmlRequest.cgi), self-diagnostic
+# (selfDiagnostic.cgi) and storaged's "System version" used by the OTA version check. Our
+# release goes out as PE8108_FW_VERSION (the OTA header is set to the same value by
+# set_ota_version.py). aten-snmp-mib reports it via BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION.
+PE8108_FW_VERSION_VENDOR=1.0.097
+PE8108_FW_VERSION=${PE8108_FW_VERSION:-1.0.098}
+if [ "$PE8108_FW_VERSION" != "$PE8108_FW_VERSION_VENDOR" ]; then
+	python3 "$BOARD/../common/vendor/set-fw-version.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
+		"$TARGET/bin/storaged" "$TARGET/web/cgi/restful.fcgi" \
+		"$TARGET/web/cgi/xmlRequest.cgi" "$TARGET/web/cgi/selfDiagnostic.cgi"
+	# only present when net-snmp is not rebuilt from source (vendor plugin)
+	if [ -e "$TARGET/lib/libnetsnmpmibs.so.35.0.0" ]; then
+		python3 "$BOARD/../common/vendor/set-fw-version.py" "$PE8108_FW_VERSION_VENDOR" "$PE8108_FW_VERSION" \
+			"$TARGET/lib/libnetsnmpmibs.so.35.0.0=2"
+	fi
+fi
+snmpver=$(sed -n 's/^BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION="\(.*\)"$/\1/p' "${BR2_CONFIG:-/dev/null}")
+if [ -n "$snmpver" ] && [ "$snmpver" != "$PE8108_FW_VERSION" ]; then
+	echo "pe8108: BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION=$snmpver but PE8108_FW_VERSION=$PE8108_FW_VERSION" >&2
+	exit 1
+fi
+
 # ---------------------------------------------------------------- OpenLDAP from source
 # The vendor image ships OpenLDAP 2.4.53 (liblber/libldap/libldap_r-2.4.so.2, linked against
 # OpenSSL 1.1). The only real user is the closed libldapcli.so (16 ldap_*/ber_* calls); the

@@ -39,6 +39,20 @@ Differences from PE4102G 1.0.069 that matter here
          objects are otherwise identical (208 descriptors, 205 OIDs).
   ecoTCP removed in 097 (ecoTCP_mgr, libecoTCP_api); aten-snmp-mib loads it optionally.
 
+Firmware version
+----------------
+Our PE8108 release is 1.0.098; the vendor image it is built from is 1.0.097. The vendor
+compiles its release into four closed binaries as a NUL-terminated string:
+  bin/storaged             "System version" (OTA version check)
+  web/cgi/restful.fcgi     REST fwVersion
+  web/cgi/xmlRequest.cgi   web UI FWVersion
+  web/cgi/selfDiagnostic.cgi
+post-build.sh rewrites them with common/vendor/set-fw-version.py. It replaces exactly one
+same-length string per file and fails on anything unexpected. Override the version with
+PE8108_FW_VERSION=x.y.zzz. SNMP reports BR2_PACKAGE_ATEN_SNMP_MIB_FW_VERSION (defconfig),
+and the build fails if the two differ. The OTA header version is set separately
+(pe8108-hack tools/set_ota_version.py).
+
 dsPIC33 reflash deferral (off by default)
 -----------------------------------------
 On the first boot after a firmware upgrade, the vendor ade_init reflashes the dsPIC33 meter
