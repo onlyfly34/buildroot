@@ -2,8 +2,31 @@
 # /sbin/ade_init wrapper (board/aten/pe8108/files/ade_init): the vendor binary is
 # /sbin/ade_init.vendor. init_task runs "ade_init" after it has mounted /nv/*, so the
 # dsPIC33 reflash deferral must run here and not in rcS. See /sbin/pe-dspic-defer.
+#
+# Test-only switch (no effect unless the file exists):
+#   /nv/data/pe-dspic-trace    first line = path of a static strace binary on persistent
+#                              storage; the vendor ade_init then runs under it and the trace
+#                              goes to /tmp/ade_init.strace (tmpfs, lost on reboot). strace
+#                              slows every syscall, so timing-sensitive behaviour can change.
+SWITCH=/nv/data/pe-dspic-trace
+OUT=/tmp/ade_init.strace
+
 /sbin/pe-dspic-defer pre
-/sbin/ade_init.vendor "$@"
+st=
+if [ -e "$SWITCH" ]; then
+	read -r st < "$SWITCH"
+	if [ -n "$st" ] && [ -x "$st" ]; then
+		echo "<5>ade_init wrapper: tracing ade_init.vendor with $st -> $OUT" > /dev/kmsg
+	else
+		echo "<4>ade_init wrapper: $SWITCH names no executable strace ('$st'); running untraced" > /dev/kmsg
+		st=
+	fi
+fi
+if [ -n "$st" ]; then
+	"$st" -f -tt -T -x -s 256 -o "$OUT" /sbin/ade_init.vendor "$@"
+else
+	/sbin/ade_init.vendor "$@"
+fi
 rc=$?
 /sbin/pe-dspic-defer post
 exit $rc

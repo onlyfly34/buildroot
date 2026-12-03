@@ -60,6 +60,14 @@ logged (syslog and /dev/kmsg). To reflash later on a fixed kernel:
   rm /nv/data/first_ade_upgrade; reboot
 To remove the deferral, build with PE8108_DSPIC_DEFER=0, or drop the block in post-build.sh.
 
+Test-only switches (on the device; no effect unless the file exists):
+  /nv/data/pe-dspic-reflash-once   skip the deferral for the next boot only (deleted first)
+  /nv/data/pe-dspic-trace          first line = path of a static strace binary on persistent
+                                   storage; ade_init.vendor runs under strace -f -tt -T and the
+                                   trace goes to /tmp/ade_init.strace
+strace is not part of the image (no room in the cramfs). Use a separately built static
+ARMv5TE binary.
+
 Kept as vendor blobs (tracked follow-ups)
 -----------------------------------------
 Everything listed in board/aten/pe4102aj/readme.txt, plus, new in 097:

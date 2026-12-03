@@ -16,6 +16,10 @@
 # on this boot. /nv/data/first_boot_after_fw_upgrade.deferred records that a reflash was
 # skipped.
 #
+# Test only: /nv/data/pe-dspic-reflash-once skips the deferral for one boot (the file is
+# deleted first, so a stuck MCU cannot cause a reflash loop). On the current 6.18 kernel the
+# reflash leaves the MCU stuck in its bootloader until the vendor image is booted to recover it.
+#
 # To reflash later on a fixed kernel:
 #   rm /nv/data/first_ade_upgrade
 #   reboot
@@ -25,6 +29,7 @@ FLAG=/nv/data/first_boot_after_fw_upgrade
 HIDDEN=/nv/data/.first_boot_after_fw_upgrade.hidden
 DEFERRED=$FLAG.deferred
 ADE_DONE=/nv/data/first_ade_upgrade
+ONCE=/nv/data/pe-dspic-reflash-once
 VERFILE=/etc/meter_pseudo_ade/version.txt
 TAG=pe-dspic-defer
 KVER=$(cat /proc/sys/kernel/osrelease 2>/dev/null)
@@ -39,6 +44,12 @@ case $1 in
 pre)
 	if ! grep -q ' /nv/data ' /proc/mounts; then
 		log warning "/nv/data is not mounted; cannot defer the dsPIC33 reflash (ade_init may reflash)"
+		exit 0
+	fi
+	if [ -e "$ONCE" ]; then
+		rm -f "$ONCE"
+		echo "$(date) kernel $KVER: deferral skipped once ($ONCE), ade_init may reflash" >> "$DEFERRED"
+		log warning "deferral skipped for this boot ($ONCE, test only): ade_init may reflash the dsPIC33"
 		exit 0
 	fi
 	if [ -e "$FLAG" ]; then
