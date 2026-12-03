@@ -28,19 +28,17 @@ PE4102_VENDOR_FW=$VENDOR_FW "$BOARD/../pe4102aj/post-build.sh" "$@"
 # vendor ade_init stays on its "read version" path, plus the test-only trace and
 # reflash-once switches. It runs from the wrapper because init_task mounts /nv/* itself.
 SB=$TARGET/sbin
+# Take the vendor binary from the pristine extracted vendor tree: in an incremental build,
+# target/ copies were stripped by target-finalize on the previous make.
+VADE=${BUILD_DIR:-$TARGET/../build}/pe4102-vendor/rootfs/sbin/ade_init
+[ -f "$VADE" ] || { echo "pe8108: vendor ade_init not found at $VADE" >&2; exit 1; }
 if [ "${PE8108_DSPIC_DEFER:-0}" = 1 ]; then
-	# the vendor overlay (rsync) puts the vendor binary back on every build
-	if head -c4 "$SB/ade_init" | grep -q ELF; then
-		mv -f "$SB/ade_init" "$SB/ade_init.vendor"
-	fi
-	[ -x "$SB/ade_init.vendor" ] || { echo "pe8108: vendor ade_init not found" >&2; exit 1; }
+	install -m 0755 "$VADE" "$SB/ade_init.vendor"
 	install -m 0755 "$BOARD/files/ade_init" "$SB/ade_init"
 	install -m 0755 "$BOARD/files/pe-dspic-defer" "$SB/pe-dspic-defer"
 	echo ">>> pe8108 post-build: dsPIC33 reflash deferral installed (PE8108_DSPIC_DEFER=1)"
 else
 	# vendor behaviour; also undoes a PE8108_DSPIC_DEFER=1 build in an incremental target/
-	if [ -e "$SB/ade_init.vendor" ]; then
-		mv -f "$SB/ade_init.vendor" "$SB/ade_init"
-	fi
-	rm -f "$SB/pe-dspic-defer"
+	install -m 0755 "$VADE" "$SB/ade_init"
+	rm -f "$SB/ade_init.vendor" "$SB/pe-dspic-defer"
 fi
