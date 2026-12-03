@@ -17,6 +17,33 @@ VENDOR_FW=${PE8108_VENDOR_FW:-$HOME/pe8108/vendor-fw/PE8208_NUC977_1.0.097.bin}
 echo ">>> pe8108 post-build: vendor firmware $(basename "$VENDOR_FW")"
 PE4102_VENDOR_FW=$VENDOR_FW "$BOARD/../pe4102aj/post-build.sh" "$@"
 
+# ---------------------------------------------------------------- OpenLDAP from source
+# The vendor image ships OpenLDAP 2.4.53 (liblber/libldap/libldap_r-2.4.so.2, linked against
+# OpenSSL 1.1). The only real user is the closed libldapcli.so (16 ldap_*/ber_* calls); the
+# CGIs list the libraries as NEEDED without calling them, and nothing needs libldap_r.
+# BR2_PACKAGE_OPENLDAP builds 2.5 (libldap.so.2 / liblber.so.2, libldap_r merged into
+# libldap), which keeps those 16 calls API- and ABI-compatible. Swap the vendor copies for
+# soname links, and fail the build if a symbol libldapcli needs is missing.
+if [ -e "$TARGET/usr/lib/libldap.so.2" ]; then
+	cd "$TARGET"
+	rm -f lib/liblber-2.4.so.* lib/libldap-2.4.so.* lib/libldap_r-2.4.so.* 	      lib/liblber.so lib/libldap.so lib/libldap_r.so
+	ln -sf ../usr/lib/liblber.so.2 lib/liblber-2.4.so.2
+	ln -sf ../usr/lib/libldap.so.2 lib/libldap-2.4.so.2
+	ln -sf ../usr/lib/libldap.so.2 lib/libldap_r-2.4.so.2
+	READELF=${TARGET_CROSS:-arm-buildroot-linux-uclibcgnueabi-}readelf
+	command -v "$READELF" >/dev/null || READELF=readelf
+	defs=$(for l in usr/lib/libldap.so.2 usr/lib/liblber.so.2; do
+		"$READELF" -W --dyn-syms "$(readlink -f "$l")" | awk '$7 != "UND" && $8 != "" {sub(/@.*/, "", $8); print $8}'
+	done | sort -u)
+	missing=0
+	for sym in $("$READELF" -W --dyn-syms lib/libldapcli.so | awk '$7 == "UND" {sub(/@.*/, "", $8); print $8}' | grep -E '^(ldap|ber)_'); do
+		echo "$defs" | grep -qx "$sym" || { echo "  MISSING $sym (libldapcli.so)" >&2; missing=1; }
+	done
+	[ $missing -eq 0 ] || { echo "pe8108: OpenLDAP lacks symbols libldapcli.so needs" >&2; exit 1; }
+	cd - >/dev/null
+	echo ">>> pe8108 post-build: OpenLDAP from source replaces vendor 2.4.53 (libldapcli symbols OK)"
+fi
+
 # ---------------------------------------------------------------- dsPIC33 reflash deferral
 # Off by default: the image ships the vendor ade_init, which reflashes the dsPIC33 meter MCU on
 # the first boot after an upgrade. That needs a kernel whose nuc970 serial driver hands the
