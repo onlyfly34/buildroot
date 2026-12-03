@@ -4,7 +4,7 @@
 usage: extract-vendor-rootfs.py <PE4102G_x.y.zzz.bin> <out.cramfs>
 
 This tree does not redistribute the vendor daemons. post-build.sh extracts them from the
-firmware image the user supplies (env PE4102_VENDOR_FW). Format, as reversed from
+firmware image the user supplies (ATEN_VENDOR_FW, set by the board's post-build wrapper). Format, as reversed from
 libupgrade_proto.so / storaged:
   ATENPDU 64-byte header | encoded body | plaintext [SUMMARY-BEGIN:...] trailer
   header: bytes 0x24..0x3d decode as ROL3(b ^ 0x31) ^ hdr[0x23] ^ hdr[0x22]

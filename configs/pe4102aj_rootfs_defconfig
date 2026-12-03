@@ -1,6 +1,7 @@
 # PE4102AJ hybrid rootfs — Buildroot 2026.02.x LTS
 # Target: Nuvoton NUC977, ARM926EJ-S, ARMv5TE soft-float EABI.  Kernel-agnostic (5.10 / 6.18).
 # Vendor firmware for the blob overlay: env PE4102_VENDOR_FW (default ~/pe4102/vendor-fw/PE4102G_1.0.069.bin)
+# Shared layers: board/aten/common (board/aten/pe4102aj/post-build.sh is a thin wrapper)
 BR2_arm=y
 BR2_arm926t=y
 BR2_ARM_EABI=y
@@ -10,7 +11,7 @@ BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
 # ---- toolchain: uClibc-ng, ABI pinned to the vendor blobs (32-bit time_t; see uclibc-abi.fragment)
 BR2_TOOLCHAIN_BUILDROOT_UCLIBC=y
 BR2_KERNEL_HEADERS_5_10=y
-BR2_UCLIBC_CONFIG_FRAGMENT_FILES="board/aten/pe4102aj/uclibc-abi.fragment"
+BR2_UCLIBC_CONFIG_FRAGMENT_FILES="board/aten/common/uclibc-abi.fragment"
 BR2_TOOLCHAIN_BUILDROOT_WCHAR=y
 BR2_TOOLCHAIN_BUILDROOT_LOCALE=y
 BR2_PTHREADS_NATIVE=y
@@ -29,15 +30,15 @@ BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
 # BR2_TARGET_GENERIC_GETTY is not set
 # BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set
 # BR2_PACKAGE_IFUPDOWN_SCRIPTS is not set
-BR2_GLOBAL_PATCH_DIR="board/aten/pe4102aj/patches"
+BR2_GLOBAL_PATCH_DIR="board/aten/common/patches"
 BR2_ROOTFS_POST_BUILD_SCRIPT="board/aten/pe4102aj/post-build.sh"
-BR2_ROOTFS_POST_FAKEROOT_SCRIPT="board/aten/pe4102aj/post-fakeroot.sh"
-BR2_ROOTFS_POST_IMAGE_SCRIPT="board/aten/pe4102aj/post-image.sh"
+BR2_ROOTFS_POST_FAKEROOT_SCRIPT="board/aten/common/post-fakeroot.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="board/aten/common/post-image.sh"
 
 # ---- busybox 1.37: minimal config = the vendor applet set + busybox.fragment requirements
 BR2_PACKAGE_BUSYBOX=y
-BR2_PACKAGE_BUSYBOX_CONFIG="board/aten/pe4102aj/busybox.config"
-BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="board/aten/pe4102aj/busybox.fragment"
+BR2_PACKAGE_BUSYBOX_CONFIG="board/aten/common/busybox.config"
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="board/aten/common/busybox.fragment"
 
 # ---- CVE killers, rebuilt from source
 BR2_PACKAGE_OPENSSL=y
@@ -99,7 +100,7 @@ BR2_PACKAGE_LIBFCGI=y
 BR2_PACKAGE_FREERADIUS_CLIENT=y
 BR2_PACKAGE_UBOOT_TOOLS=y
 BR2_PACKAGE_UBOOT_TOOLS_FWPRINTENV=y
-# dropbear: ATEN lockout/event hooks ported (board/aten/pe4102aj/patches/dropbear)
+# dropbear: ATEN lockout/event hooks ported (board/aten/common/patches/dropbear)
 BR2_PACKAGE_DROPBEAR=y
 BR2_PACKAGE_DROPBEAR_DISABLE_REVERSEDNS=y
 BR2_PACKAGE_DROPBEAR_SMALL=y
@@ -113,7 +114,7 @@ BR2_PACKAGE_NETSNMP=y
 BR2_PACKAGE_NETSNMP_WITH_MIB_MODULES="ucd-snmp/dlmod"
 BR2_PACKAGE_NETSNMP_WITHOUT_MIB_MODULES="disman/event disman/schedule utilities host agentx ucd_snmp notification notification-log-mib target agent_mibs mibII/ipv6 mibII/at mibII/tcp mibII/udp mibII/icmp mibII/ip mibII/interfaces"
 BR2_PACKAGE_ATEN_SNMP_MIB=y
-# rename the duplicate config ids in saved settings (board/aten/pe4102aj/files/pe-config-idmigrate)
+# rename the duplicate config ids in saved settings (board/aten/common/files/pe-config-idmigrate)
 BR2_PACKAGE_PE_CONFIG_IDMIGRATE=y
 # BR2_PACKAGE_LIBMODBUS is not set
 

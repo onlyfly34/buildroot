@@ -3,10 +3,9 @@
 #
 # The PE8108 vendor firmware (PE8208_NUC977 1.0.097, one image for the PE8108/PE8208/PE6x08/
 # PE5x08 family) has the same uClibc ABI, open-source versions, init and web anchors as the
-# PE4102G 1.0.069 the PE4102AJ layers were written against. So the PE4102AJ post-build
+# PE4102G 1.0.069 the shared layers were written against. So board/aten/common/post-build.sh
 # (vendor overlay, compat links, rcS hardening, wdt-guard, config-id fix, CORS, A7 gate)
-# runs unchanged, only fed the PE8108 firmware. The shared parts move to board/aten/common
-# later; board/aten/pe4102aj stays untouched until then.
+# runs unchanged, only fed the PE8108 firmware; the PE8108-only steps follow.
 set -euo pipefail
 BOARD=$(cd "$(dirname "$0")" && pwd)
 TARGET=$1
@@ -15,7 +14,7 @@ VENDOR_FW=${PE8108_VENDOR_FW:-$HOME/pe8108/vendor-fw/PE8208_NUC977_1.0.097.bin}
 [ -f "$VENDOR_FW" ] || { echo "vendor firmware not found: $VENDOR_FW (set PE8108_VENDOR_FW)" >&2; exit 1; }
 
 echo ">>> pe8108 post-build: vendor firmware $(basename "$VENDOR_FW")"
-PE4102_VENDOR_FW=$VENDOR_FW "$BOARD/../pe4102aj/post-build.sh" "$@"
+ATEN_BOARD=pe8108 ATEN_VENDOR_FW=$VENDOR_FW "$BOARD/../common/post-build.sh" "$@"
 
 # ---------------------------------------------------------------- OpenLDAP from source
 # The vendor image ships OpenLDAP 2.4.53 (liblber/libldap/libldap_r-2.4.so.2, linked against
@@ -57,7 +56,7 @@ fi
 SB=$TARGET/sbin
 # Take the vendor binary from the pristine extracted vendor tree: in an incremental build,
 # target/ copies were stripped by target-finalize on the previous make.
-VADE=${BUILD_DIR:-$TARGET/../build}/pe4102-vendor/rootfs/sbin/ade_init
+VADE=${BUILD_DIR:-$TARGET/../build}/aten-vendor/rootfs/sbin/ade_init
 [ -f "$VADE" ] || { echo "pe8108: vendor ade_init not found at $VADE" >&2; exit 1; }
 if [ "${PE8108_DSPIC_DEFER:-0}" = 1 ]; then
 	install -m 0755 "$VADE" "$SB/ade_init.vendor"

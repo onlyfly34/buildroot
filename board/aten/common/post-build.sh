@@ -1,23 +1,27 @@
 #!/bin/bash
-# PE4102AJ hybrid rootfs post-build.  Layers, bottom to top:
+# ATEN PE-series hybrid rootfs post-build (shared by PE4102AJ and PE8108). Layers, bottom to top:
 #   1. Buildroot userland (from source: busybox, OpenSSL 3, lighttpd, dnsmasq, wpa_supplicant, ...)
 #   2. vendor overlay: closed ATEN daemons/libs/CGIs + init glue + web tree, extracted from the
-#      user-supplied official firmware (PE4102_VENDOR_FW), minus every open-source component
+#      user-supplied official firmware (ATEN_VENDOR_FW), minus every open-source component
 #      Buildroot already provides
 #   3. compat links: uClibc 0.9.33 sonames, absolute paths the blobs hard-code
-#   4. CORS layer (board/pe4102aj/cors/apply-cors.sh) — always last
+#   4. CORS layer (board/aten/common/cors/apply-cors.sh) — always last
 # then the A7 gate: every NEEDED library and ELF interpreter in the image must resolve.
+#
+# Called by the per-board wrapper (board/aten/<board>/post-build.sh), which sets
+#   ATEN_VENDOR_FW  path of the official firmware image (required)
+#   ATEN_BOARD      board name, for the log lines (optional)
 set -euo pipefail
 TARGET=$1
 BOARD=$(cd "$(dirname "$0")" && pwd)
-VENDOR_FW=${PE4102_VENDOR_FW:-$HOME/pe4102/vendor-fw/PE4102G_1.0.069.bin}
-VWORK=${BUILD_DIR:-$TARGET/../build}/pe4102-vendor
+VENDOR_FW=${ATEN_VENDOR_FW:?set by board/aten/<board>/post-build.sh}
+VWORK=${BUILD_DIR:-$TARGET/../build}/aten-vendor
 VROOT=$VWORK/rootfs
 
-log() { echo ">>> pe4102aj post-build: $*"; }
+log() { echo ">>> ${ATEN_BOARD:-aten} post-build: $*"; }
 
 # ---------------------------------------------------------------- 2. vendor overlay
-[ -f "$VENDOR_FW" ] || { echo "vendor firmware not found: $VENDOR_FW (set PE4102_VENDOR_FW)" >&2; exit 1; }
+[ -f "$VENDOR_FW" ] || { echo "vendor firmware not found: $VENDOR_FW" >&2; exit 1; }
 stamp=$(sha256sum "$VENDOR_FW" | cut -c1-16)
 if [ ! -f "$VWORK/.stamp-$stamp" ]; then
 	log "extracting vendor rootfs from $(basename "$VENDOR_FW")"
@@ -162,7 +166,11 @@ mkdir -p dev proc sys tmp var factory lib/modules account.def \
          nv/config nv/config2 nv/data nv/data2 nv/event nv/event2
 
 # ---------------------------------------------------------------- vendor schema fix
-# unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore)
+# unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore).
+# The FIX table in fix-config-ids.py matches the PE4102G 1.0.069 defconfig. The PE8208_NUC977
+# 1.0.097 defconfig (PE8108) has the same 10 duplicate nodes and produces a byte-identical
+# migration map. A firmware with different duplicates fails here (strict old-id check), and
+# then needs its own table.
 python3 "$BOARD/vendor/fix-config-ids.py" "$TARGET/etc/conf/defconfig.xml" \
 	--map "$TARGET/etc/conf/config-id-migrate.map"
 # settings saved under the old ids keep their values: migrate /nv before sysinit merges it

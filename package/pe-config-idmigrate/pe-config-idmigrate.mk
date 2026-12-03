@@ -10,7 +10,7 @@ PE_CONFIG_IDMIGRATE_SITE_METHOD = local
 PE_CONFIG_IDMIGRATE_LICENSE = GPL-2.0+
 
 # The boot script (/sbin/pe-config-idmigrate) and its rcS hook are installed by
-# board/aten/pe4102aj/post-build.sh together with the id map.
+# board/aten/common/post-build.sh together with the id map.
 define PE_CONFIG_IDMIGRATE_BUILD_CMDS
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) -std=gnu99 -Wall -Wextra \
 		-o $(@D)/pe-config-idmap $(@D)/pe-config-idmap.c

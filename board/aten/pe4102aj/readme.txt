@@ -10,7 +10,7 @@ The image is a hybrid:
      versions (busybox 1.18.5, OpenSSL 1.1.1w, zlib 1.2.8, lighttpd 1.4.71, ...);
   2. the closed ATEN daemons, libraries and CGIs, extracted at build time from the
      official firmware image you supply (they are never committed to this tree);
-  3. the CORS "Allowed Origins" feature as the top layer (board/aten/pe4102aj/cors).
+  3. the CORS "Allowed Origins" feature as the top layer (board/aten/common/cors).
 
 The kernel is not built here (BR2_LINUX_KERNEL is off): use the 5.10 or 6.18 PE4102AJ
 kernel trees. The rootfs needs these from the kernel: CONFIG_COMPAT_32BIT_TIME,
@@ -52,7 +52,7 @@ Build-time gates (no board needed)
         MODE=libc  vendor rootfs with only the libc swapped (the R3 libc ABI verdict)
         MODE=image the complete image (OpenSSL 3 through the shims, libxml2.so.16, ...)
         BIND_NOW=1 LD_BIND_NOW=1, so a missing function fails even on paths that never run
-      board/aten/pe4102aj/test/r2-libc-sweep.sh <vendor-rootfs> output/target \
+      board/aten/common/test/r2-libc-sweep.sh <vendor-rootfs> output/target \
           <closed-blob-list> qemu-arm-static
       On uClibc-ng 1.0.57 with TIME64 off: no crashes and no loader errors. On the time64
       bootlin libc, burnIn_mgr crashes.
@@ -87,13 +87,13 @@ Kept as vendor blobs (tracked follow-ups)
 Upgrading Buildroot
 -------------------
 Branch pe4102aj-<release> sits on an upstream tag. Everything PE4102AJ-specific lives in
-new files (board/aten/pe4102aj, configs/pe4102aj_rootfs_defconfig,
+new files (board/aten/common, board/aten/pe4102aj, configs/pe4102aj_rootfs_defconfig,
 package/openssl11-compat). The only edit to an upstream file is one 'source' line in
 package/Config.in. To upgrade:
   git fetch origin --tags
   git rebase --onto <new-tag> <old-tag> pe4102aj-<old-release>   # then rename the branch
   make pe4102aj_rootfs_defconfig && make
-  board/aten/pe4102aj/test/r2-libc-sweep.sh ...                    # libc ABI gate
+  board/aten/common/test/r2-libc-sweep.sh ...                    # libc ABI gate
 Upstream package bumps can change sonames or ABIs (for example libxml2 went from .so.2 to
 .so.16, and OpenSSL renamed symbols). post-build.sh fails the build when a blob NEEDS a
 library that is missing (A7), and the R2 sweep catches libc ABI regressions. Also re-check

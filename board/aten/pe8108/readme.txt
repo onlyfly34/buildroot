@@ -9,15 +9,14 @@ PE8108 vendor firmware:
   1. open-source userland rebuilt from source by Buildroot;
   2. the closed ATEN daemons, libraries and CGIs, extracted at build time from the
      official firmware image you supply (never committed to this tree);
-  3. the CORS "Allowed Origins" layer (board/aten/pe4102aj/cors).
+  3. the CORS "Allowed Origins" layer (board/aten/common/cors).
 
 The vendor firmware PE8208_NUC977_1.0.097.bin is one image for 17 models (PE8208/PE6208/
 PE8108/PE6108/PE5208/PE5108 A/B/G; /etc/models/61..83). PE8108A/B/G are models 73/74/75.
 Its libc ABI (uClibc 0.9.33.2, 32-bit time_t) and the open-source versions it ships are the
 same as PE4102G 1.0.069, so the PE4102AJ toolchain pin, vendor-exclude list, compat links,
 config-id migration map and CORS anchors apply unchanged. board/aten/pe8108/post-build.sh
-runs the PE4102AJ post-build with the PE8108 firmware. Shared files move to
-board/aten/common later.
+runs board/aten/common/post-build.sh with the PE8108 firmware, then the PE8108-only steps.
 
 Build
 -----

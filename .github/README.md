@@ -24,7 +24,7 @@ keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
 Released or flashed builds are tagged `<board>-r<N>`, with the same tag on the kernel repo
 ([onlyfly34/linux](https://github.com/onlyfly34/linux)). For example, `pe4102aj-r1` = buildroot `b6dcb13` + kernel `5156c2b`.
 
-Everything board-specific is in **new files** (`board/aten/pe4102aj/`, `configs/pe4102aj_rootfs_defconfig`,
+Everything board-specific is in **new files** (`board/aten/common/` shared by all boards, `board/aten/pe4102aj/`, `board/aten/pe8108/`, `configs/*_rootfs_defconfig`,
 `package/openssl11-compat/`, `package/aten-snmp-mib/`, `package/pe-config-idmigrate/`, this README). The
 only edits to upstream files are three `source` lines in `package/Config.in`, so moving to a newer
 Buildroot is a plain rebase (see [Upgrading Buildroot](#upgrading-buildroot)).
@@ -72,11 +72,11 @@ UART6 and AF_ALG. If the kernel provides `/dev/watchdog`, `wdt-guard` arms it.
 
 - **libc ABI.** The vendor blobs were built for uClibc-0.9.33.2 with a **32-bit `time_t`**. When the
   kernel headers are 5.1 or newer, Buildroot enables `UCLIBC_USE_TIME64`, which silently breaks every
-  blob (vendor lighttpd and burnIn_mgr segfault). `board/aten/pe4102aj/uclibc-abi.fragment` turns it
+  blob (vendor lighttpd and burnIn_mgr segfault). `board/aten/common/uclibc-abi.fragment` turns it
   off. Post-build links the 0.9.33 sonames (`libc.so.0`, `libpthread.so.0`, …) to uClibc-ng.
 - **OpenSSL 1.1 shim.** `package/openssl11-compat` provides `libcrypto.so.1.1` and `libssl.so.1.1`
   backed by OpenSSL 3. No OpenSSL 1.1 code ships.
-- **Vendor integration patches.** `board/aten/pe4102aj/patches/` holds:
+- **Vendor integration patches.** `board/aten/common/patches/` holds:
   - dropbear: the four ATEN hooks (per-IP lockout through `liblogin_fail_api`, event log through
     `libevent_api`), loaded with `dlopen()`
   - lighttpd: exports the `CUSTOM_AUTHORIZATION`/`CUSTOM_ORIGIN` headers that the closed
@@ -96,7 +96,7 @@ UART6 and AF_ALG. If the kernel provides `/dev/watchdog`, `wdt-guard` arms it.
 |---|---|---|
 | A7 | `post-build.sh` | a `NEEDED` library or ELF interpreter does not resolve inside the image |
 | A3 | `post-image.sh` | `rootfs.cramfs` > 0x900000 |
-| R2 | `board/aten/pe4102aj/test/r2-libc-sweep.sh` | a closed executable crashes or fails to load on the new libc, compared with the vendor libc under qemu-arm (CI, no board) |
+| R2 | `board/aten/common/test/r2-libc-sweep.sh` | a closed executable crashes or fails to load on the new libc, compared with the vendor libc under qemu-arm (CI, no board) |
 
 ## Installing
 
@@ -125,7 +125,7 @@ fallback.
 - The vendor `defconfig.xml` reuses ten config ids through copy-paste typos (dryContact52/53/57,
   sensor40/41/53 thresholds, `slaacEn2`). The id is the merge key when saved settings are restored at
   boot and when a config backup is restored, so a saved value could land on the wrong twin. The build
-  renumbers the later twins (`board/aten/pe4102aj/vendor/fix-config-ids.py`); the daemons address
+  renumbers the later twins (`board/aten/common/vendor/fix-config-ids.py`); the daemons address
   settings by key and index, never by id. Settings saved by older firmware keep their values:
   `/sbin/pe-config-idmigrate` renames the old ids in `/nv/config{,2}/actconfig.xml` (and updates
   the `.sum`) at boot, before `sysinit` merges them. A config backup made by older firmware still
@@ -146,7 +146,7 @@ git fetch https://gitlab.com/buildroot.org/buildroot.git --tags
 git rebase --onto <new-tag> 2026.02.3 2026.02-common
 git push --force-with-lease=2026.02-common:<old-sha> origin 2026.02-common
 make pe4102aj_rootfs_defconfig && make          # the A7/A3 gates must pass
-board/aten/pe4102aj/test/r2-libc-sweep.sh …     # the libc ABI gate
+board/aten/common/test/r2-libc-sweep.sh …     # the libc ABI gate
 ```
 
 Watch for upstream package bumps that change sonames or ABIs: libxml2 already moved from `.so.2` to
