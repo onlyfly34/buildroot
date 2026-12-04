@@ -2,7 +2,7 @@
 # Compare the vendor libtacplus.so.0.2 with the aten-libtacplus replacement under qemu-arm.
 # Both run the vendor's closed libtacpluscli.so (TacplusCli_authenUser) against
 # tacacs-test-server.py in every server mode. The harness output and the de-obfuscated
-# packets the server sees must match. The only expected difference is "authormsg": the
+# packets the server sees must match (results only for the wrong-key case). The only expected difference is "authormsg": the
 # vendor parses AUTHOR/RESPONSE lengths in the wrong byte order and drops the AVs.
 #
 # usage: run-compare.sh <buildroot O dir> [qemu-arm]
@@ -49,7 +49,11 @@ for case in "ok secret tacuser tacpass" "badpass secret tacuser tacpass" "ok sec
             "garbage secret tacuser tacpass" "close secret tacuser tacpass" "ok wrongkey tacuser tacpass"; do
 	set -- $case
 	a=$(run ours "$@"); b=$(run vendor "$@")
-	if [ "$a" = "$b" ] && cmp -s "$W/ours-$1-$2.jsonl.cmp" "$W/vendor-$1-$2.jsonl.cmp"; then
+	# With a wrong client key the server decrypts garbage, and that garbage depends on the
+	# session id (random in ours, getpid() in the vendor's), so only the results can match.
+	pkt_same=1
+	[ "$2" = secret ] && ! cmp -s "$W/ours-$1-$2.jsonl.cmp" "$W/vendor-$1-$2.jsonl.cmp" && pkt_same=0
+	if [ "$a" = "$b" ] && [ $pkt_same = 1 ]; then
 		res=SAME
 	elif [ "$1" = authormsg ]; then
 		res="EXPECTED-DIFF (vendor drops AVs when a server_msg is present)"
