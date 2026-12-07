@@ -22,11 +22,12 @@ keeps the closed ATEN daemons. The result boots and runs the full vendor stack.
 | `main` | README and the sync workflow only |
 
 Released or flashed builds are tagged `<board>-r<N>`, with the same tag on the kernel repo
-([onlyfly34/linux](https://github.com/onlyfly34/linux)). For example, `pe4102aj-r1` = buildroot `b6dcb13` + kernel `5156c2b`.
+([onlyfly34/linux](https://github.com/onlyfly34/linux)). For example, `pe4102aj-r1` = buildroot `b6dcb13` + kernel `5156c2b`, and `pe4102aj-r2` = buildroot
+`201b135` + kernel `6af6338`.
 
 Everything board-specific is in **new files** (`board/aten/common/` shared by all boards, `board/aten/pe4102aj/`, `board/aten/pe8108/`, `configs/*_rootfs_defconfig`,
-`package/openssl11-compat/`, `package/aten-snmp-mib/`, `package/pe-config-idmigrate/`, this README). The
-only edits to upstream files are three `source` lines in `package/Config.in`, so moving to a newer
+`package/openssl11-compat/`, `package/aten-snmp-mib/`, `package/pe-config-idmigrate/`, `package/aten-libtacplus/`,
+this README). The only edits to upstream files are four `source` lines in `package/Config.in`, so moving to a newer
 Buildroot is a plain rebase (see [Upgrading Buildroot](#upgrading-buildroot)).
 
 ## Status (hardware-validated 2026-11-10/11)
@@ -132,7 +133,9 @@ fallback.
   restores; for those ten fields the device keeps its current values.
 - Also kept as vendor blobs: libmodbus 3.0.6 (the 3.1 struct layout is incompatible), libcgic,
   dhcp6c and ntpclient.
-- The vendor `restful.fcgi` reflects any `Origin` on `/api/`. `/cors-api/` sanitises this.
+- The vendor `restful.fcgi` reflected any `Origin` on `/api/` (with credentials). The build patches
+  that header out of `libfcgi_user.so`, so `/api/` is same-origin only; cross-origin clients use
+  `/cors-api/`, which answers only the admin's allow-list.
 - Inherited from the vendor:
   - the SSH service account `sshadmin` has a default password hash hardcoded in `sysinit` (change it
     in the web UI, User → SSH)
