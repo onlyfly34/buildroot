@@ -204,6 +204,30 @@ python3 "$VFIX/replace-cstring.py" \
 	"%s : User_checkDefaultPwdLock(check snmp/telnet pwd) error, index =%d, value = %s." \
 	"%s : User_checkDefaultPwdLock(check snmp/telnet pwd) error, index =%d, hidden%.0s." \
 	"$TARGET/web/cgi/accounts.cgi"
+#  - login.cgi logged name and password of every failed web login
+python3 "$VFIX/replace-cstring.py" \
+	"%s %d : Login_entry() error, name=%s, pwd=%s." \
+	"%s %d : Login_entry() error, name=%s, pw%.0s." "$TARGET/web/cgi/login.cgi"
+#  - restore.cgi logged the config-backup password when a restore failed (wrong password)
+python3 "$VFIX/replace-cstring.py" \
+	"%s %d : Config_unpack(File=%s, Pwd=%s) error." \
+	"%s %d : Config_unpack(File=%s, Pw%.0s) error." "$TARGET/web/cgi/restore.cgi"
+#  - ieee8021x.cgi logged the 802.1X private-key passphrase when the key did not verify
+python3 "$VFIX/replace-cstring.py" \
+	"%s %d : Certctrl_verifyPriCert(pwd=%s) respCode = %d" \
+	"%s %d : Certctrl_verifyPriCert(pw%.0s) respCode = %d" "$TARGET/web/cgi/ieee8021x.cgi"
+#  - device_lock.cgi logged the new password when storing it failed
+python3 "$VFIX/replace-cstring.py" \
+	"User_setStr(USER_PWD_STR) failed, pszPwd: %s" \
+	"User_setStr(USER_PWD_STR) failed, pszPwd%.0s" "$TARGET/web/cgi/device_lock.cgi"
+#  - mail_ctrl_mgr (mail control) logged the curl user:password on every mail-server error,
+#    and the configured mail-command password when a mail carried a wrong one
+python3 "$VFIX/replace-cstring.py" \
+	"[error@%s]url(%s), cmd(%s), userpwd(%s),curl_easy_perform() failed: %s" \
+	"[error@%s]url(%s), cmd(%s), userpwd%.0s,curl_easy_perform() failed: %s" \
+	"$TARGET/bin/mail_ctrl_mgr"
+python3 "$VFIX/replace-cstring.py" "[error@%s] Wrong password (%s)" "[error@%s] Wrong password %.0s" \
+	"$TARGET/bin/mail_ctrl_mgr"
 #  - TacplusCli_authenUser (libtacpluscli.so, PE8108 only) logged the password and the
 #    TACACS+ shared secret at debug level on every TACACS+ web login
 if [ -e "$TARGET/lib/libtacpluscli.so" ]; then
