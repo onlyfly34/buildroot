@@ -184,6 +184,32 @@ python3 "$VFIX/replace-cstring.py" "Access-Control-Allow-Origin: %s" "X-Content-
 # redundant "mov r3, #0" (r3 is already 0) becomes "str r3, [fp, #-64]".
 python3 "$VFIX/replace-bytes.py" "$TARGET/web/cgi/logInfo.cgi" \
 	0030a0e32b304be50030a0e32a304be5 0030a0e32b304be540300be52a304be5
+# Plaintext passwords in syslog (/var/log/messages, and any remote syslog server). Each
+# call site keeps its argument list; the format consumes the secret with "%.0s", which
+# prints nothing and never reads the string.
+#  - Login_entry (liblogin_api.so: web login.cgi and every session check) logged every
+#    wrong web password: "error@Login_entry: password(<typed password>) is not correct"
+python3 "$VFIX/replace-cstring.py" "error@%s: password(%s) is not correct" \
+	"error@%s: password%.0s is not correct" "$TARGET/lib/liblogin_api.so"
+#  - RESTfulUser_checkUserNamePwd (REST /api/ auth; restful.fcgi carries its own copy of
+#    librestful_user.so's code) logged every failed REST login as "Account_auth(user : password)"
+python3 "$VFIX/replace-cstring.py" "%s %d: Account_auth(%s : %s)" "%s %d: Account_auth(%s:%.0s)" \
+	"$TARGET/web/cgi/restful.fcgi" "$TARGET/lib/librestful_user.so"
+#  - accounts.cgi logged the new user / SNMP password when the default-password check failed
+python3 "$VFIX/replace-cstring.py" \
+	"%s : User_checkDefaultPwdLock(check user pwd) error, index =%d, value = %s." \
+	"%s : User_checkDefaultPwdLock(check user pwd) error, index =%d, hidden%.0s." \
+	"$TARGET/web/cgi/accounts.cgi"
+python3 "$VFIX/replace-cstring.py" \
+	"%s : User_checkDefaultPwdLock(check snmp/telnet pwd) error, index =%d, value = %s." \
+	"%s : User_checkDefaultPwdLock(check snmp/telnet pwd) error, index =%d, hidden%.0s." \
+	"$TARGET/web/cgi/accounts.cgi"
+#  - TacplusCli_authenUser (libtacpluscli.so, PE8108 only) logged the password and the
+#    TACACS+ shared secret at debug level on every TACACS+ web login
+if [ -e "$TARGET/lib/libtacpluscli.so" ]; then
+	python3 "$VFIX/replace-cstring.py" "%s: name:%s, pwd:%s, ip:%s, sharekey:%s" \
+		"%s: name:%s, pwd:%.0s*, ip:%s,key:%.0s*" "$TARGET/lib/libtacpluscli.so"
+fi
 
 # ---------------------------------------------------------------- vendor schema fix
 # unique ids for the vendor's copy-paste duplicates (merge key of saved config / backup restore).
